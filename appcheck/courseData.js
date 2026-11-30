@@ -5,6 +5,7 @@ exports.courseDataHoles = courseDataHoles;
 exports.parseCourseFile = parseCourseFile;
 // Boring Golf's own course files, built monthly from OpenStreetMap (see course-data/).
 const geo_1 = require("./geo");
+const hazards_1 = require("./hazards");
 const pt = ([latitude, longitude]) => ({ latitude, longitude });
 let siteLive;
 /** Whether the data site is published (its index.json loads). Checked once per app launch. */
@@ -61,5 +62,10 @@ function parseCourseFile(data) {
         };
     });
     // Files built since tee boxes were added list them for the whole course.
-    return (0, geo_1.assignTeeBoxes)(holes, (data.tees ?? []).map(pt));
+    const rings = (list) => (list ?? []).map((r) => r.map(pt));
+    return (0, hazards_1.assignHazards)((0, geo_1.assignTeeBoxes)(holes, (data.tees ?? []).map(pt)), {
+        bunkers: rings(data.hz?.b),
+        water: rings(data.hz?.w),
+        fairways: rings(data.hz?.f),
+    });
 }

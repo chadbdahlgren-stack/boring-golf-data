@@ -51,4 +51,34 @@ const no7File = JSON.parse(fs.readFileSync(path.join(out, 'c', 'w286194275.json'
 assert.ok(!no7File.unavailable && no7File.holes.length > 0, 'a partly mapped course is published with its mapped holes');
 assert.ok(!no7File.holes.some((h) => h.n === 8 || h.n === 15), 'its missing holes stay missing');
 assert.ok(fs.readFileSync(path.join(out, 'course-check.csv'), 'utf8').startsWith('Result,Course,What,OpenStreetMap'));
+// Bunkers, water and fairways: a bunker, a pond and a fairway drawn beside No. 4's 1st hole are
+// filed under No. 4 and reach that hole in the app; a big lake (2 km across) is left out.
+{
+  const h1 = no4.holes.find((h) => h.n === 1);
+  // Along the hole's first leg (it doglegs), tee to the corner.
+  const [a, b] = [h1.path[0], h1.path[1]];
+  const at = (t, side) => [a[0] + (b[0] - a[0]) * t + side, a[1] + (b[1] - a[1]) * t];
+  const square = ([la, lo], d) => [[lo - d, la - d], [lo + d, la - d], [lo + d, la + d], [lo - d, la + d], [lo - d, la - d]];
+  const feature = (id, tags, ring) =>
+    '\x1e' + JSON.stringify({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { '@type': 'way', '@id': id, ...tags } });
+  const extra = [
+    feature(9000001, { golf: 'bunker' }, square(at(0.7, 0.0002), 0.00008)),
+    feature(9000002, { natural: 'water' }, square(at(0.5, -0.0003), 0.0001)),
+    feature(9000003, { golf: 'fairway' }, square(at(0.6, 0), 0.0006)),
+    feature(9000004, { natural: 'water' }, square(at(0.5, 0), 0.01)),
+  ];
+  const input = path.join(out, 'with-hazards.geojsonseq');
+  fs.writeFileSync(input, fs.readFileSync(path.join(here, 'pinehurst.geojsonseq'), 'utf8') + extra.join('\n') + '\n');
+  const out2 = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-course-data-hz-'));
+  execFileSync(process.execPath, [path.join(here, '..', 'build.mjs'), input, out2]);
+  const file = JSON.parse(fs.readFileSync(path.join(out2, 'c', 'w845405482.json'), 'utf8'));
+  assert.equal(file.hz?.b?.length, 1, 'the bunker is in the file');
+  assert.equal(file.hz?.w?.length, 1, 'the pond is, the big lake is not');
+  assert.equal(file.hz?.f?.length, 1, 'the fairway is');
+  const { createRequire } = await import('node:module');
+  const { parseCourseFile } = createRequire(import.meta.url)('../appcheck/courseData.js');
+  const hole1 = parseCourseFile(file).find((h) => h.number === 1);
+  assert.deepEqual(hole1.geo.hazards.map((h) => h.kind).sort(), ['bunker', 'water'], 'hole 1 gets the bunker and the pond');
+  assert.equal(hole1.geo.fairways.length, 1, 'and its fairway');
+}
 console.log('course-data checks passed');

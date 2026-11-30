@@ -3,7 +3,7 @@
 //   node build.mjs <golf.geojsonseq> <output folder>
 //
 // Input is `osmium export -f geojsonseq -a type,id` of a file that holds only
-// leisure=golf_course areas, golf=hole / golf=green / golf=tee ways and state outlines
+// leisure=golf_course areas, golf=hole / green / tee / bunker / fairway ways, water areas and state outlines
 // (admin_level=4 boundaries; see the workflow).
 // Output: one small JSON file per course that has mapped holes, at
 //   <out>/c/w<way id>.json  or  <out>/c/r<relation id>.json
@@ -212,12 +212,97 @@ function courseAt(p) {
   return best;
 }
 
+// ---- Bunkers, water and fairways ----
+// Each course file lists its bunker, water and fairway outlines (hz: { b, w, f }); the app
+// shares them out to the holes they're near, for reach and carry yardages and the ball's lie.
+const HAZARD_LINE = /"golf":"(bunker|fairway|water_hazard|lateral_water_hazard)"|"natural":"water"/;
+/** Water bigger than this across (meters) is a lake the course sits beside: left out. */
+const MAX_HAZARD_M = 1500;
+
+function hazardKind(p) {
+  if (p.golf === 'bunker') return 'b';
+  if (p.golf === 'fairway') return 'f';
+  if (p.golf === 'water_hazard' || p.golf === 'lateral_water_hazard' || p.natural === 'water') return 'w';
+  return undefined;
+}
+
+/** A ring with the points dropped that it stays within `tol` meters without (Douglas-Peucker). */
+function simplify(ring, tol = 1) {
+  if (ring.length <= 4) return ring;
+  const o = ring[0];
+  const k = Math.cos(rad(o[0]));
+  const xy = ring.map((p) => [rad(p[1] - o[1]) * R * k, rad(p[0] - o[0]) * R]);
+  const keep = new Uint8Array(ring.length);
+  keep[0] = 1;
+  keep[ring.length - 1] = 1;
+  const stack = [[0, ring.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [ax, ay] = xy[a];
+    const [bx, by] = xy[b];
+    const len = Math.hypot(bx - ax, by - ay);
+    let far = -1;
+    let farD = tol;
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = xy[i];
+      const d = len ? Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / len : Math.hypot(px - ax, py - ay);
+      if (d > farD) {
+        farD = d;
+        far = i;
+      }
+    }
+    if (far >= 0) {
+      keep[far] = 1;
+      stack.push([a, far], [far, b]);
+    }
+  }
+  return ring.filter((_, i) => keep[i]);
+}
+
+const round5 = (p) => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5];
+
+/** Second pass over the input: files each bunker, pond and fairway under the course it's on. */
+async function readHazards() {
+  let count = 0;
+  const seen = new Set();
+  const rl2 =readline.createInterface({ input: fs.createReadStream(input), crlfDelay: Infinity });
+  for await (const raw of rl2) {
+    if (!HAZARD_LINE.test(raw)) continue;
+    const line = raw.replace(/^\x1e/, '').trim();
+    if (!line) continue;
+    const f = JSON.parse(line);
+    const kind = hazardKind(f.properties ?? {});
+    if (!kind) continue;
+    // A closed way can come out twice (as an area and as a line): keep it once.
+    const id = `${f.properties['@type']}${f.properties['@id']}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const ring of outerRings(f.geometry)) {
+      const b = bbox([ring]);
+      if (ring.length < 4 || meters([b[0], b[1]], [b[2], b[3]]) > MAX_HAZARD_M) continue;
+      // The course it's on: the one around its middle, else around any part of it (a pond on the edge).
+      let c = courseAt(centroid(ring));
+      const step = Math.max(1, Math.floor(ring.length / 12));
+      for (let i = 0; !c && i < ring.length; i += step) c = courseAt(ring[i]);
+      if (!c) continue;
+      const thin = simplify(ring).map(round5);
+      if (thin.length < 4) continue;
+      c.hz ??= {};
+      (c.hz[kind] ??= []).push(thin);
+      count++;
+    }
+  }
+  return count;
+}
+
 const rl = readline.createInterface({ input: fs.createReadStream(input), crlfDelay: Infinity });
 let lines = 0;
 for await (let line of rl) {
   line = line.replace(/^\x1e/, '').trim();
   if (!line) continue;
   lines++;
+  // Bunkers, water and fairways are read in a second pass, once the courses are known.
+  if (HAZARD_LINE.test(line) && !/"golf":"(hole|green|tee)"|"leisure":"golf_course"|"admin_level"/.test(line)) continue;
   const f = JSON.parse(line);
   const p = f.properties ?? {};
   const type = p['@type'];
@@ -248,6 +333,8 @@ for await (let line of rl) {
     if (ring) tees.push(centroid(ring));
   }
 }
+
+const hazardCount = await readHazards();
 
 // Every green by grid cell, to find the greens near a point whatever course they're filed under.
 const greenGrid = new Map();
@@ -336,7 +423,7 @@ for (const c of courses.values()) {
   c.numbers = [...byNumber.keys()];
   if (!byNumber.size) continue;
   const holes = [...byNumber.values()].sort((a, b) => a.n - b.n);
-  const file = { v: 1, key: c.key, name: c.name, holes, ...(c.tees ? { tees: c.tees.map(round) } : {}) };
+  const file = { v: 1, key: c.key, name: c.name, holes, ...(c.tees ? { tees: c.tees.map(round) } : {}), ...(c.hz ? { hz: c.hz } : {}) };
   // The app's check, on the fixed course. One that still fails is published as not available,
   // so the app says sorry instead of starting a round on maps that don't work.
   const check = appCheck(file);
@@ -451,7 +538,7 @@ fs.writeFileSync(path.join(outDir, '.nojekyll'), '');
 // Static pages served alongside the data (e.g. plan.html, which opens shared practice plans).
 const staticDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'static');
 if (fs.existsSync(staticDir)) fs.cpSync(staticDir, outDir, { recursive: true });
-console.log(`read ${lines} features: ${courses.size} courses, ${holeLines.length} holes, ${greens.length} greens, ${tees.length} tee boxes`);
+console.log(`read ${lines} features: ${courses.size} courses, ${holeLines.length} holes, ${greens.length} greens, ${tees.length} tee boxes, ${hazardCount} bunkers, ponds and fairways`);
 console.log(`course check: ${report.passed} passed, ${report.fixed.length} fixed, ${report.unavailable.length} not available (see course-check.csv)`);
 console.log(`wrote ${written} course files with ${holeCount} holes to ${outDir}`);
 console.log(`${complete} courses fully mapped; ${named.length} named courses without a proper map (${states.length} state outlines)`);
