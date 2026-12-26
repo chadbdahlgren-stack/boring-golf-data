@@ -81,4 +81,13 @@ assert.ok(fs.readFileSync(path.join(out, 'course-check.csv'), 'utf8').startsWith
   assert.deepEqual(hole1.geo.hazards.map((h) => h.kind).sort(), ['bunker', 'water'], 'hole 1 gets the bunker and the pond');
   assert.equal(hole1.geo.fairways.length, 1, 'and its fairway');
 }
+// Pebble Beach (relation 3741806): the 8th plays over the cliffs, so its middle is outside the
+// course's outline. It still belongs to the course, and all 18 pass the app's check.
+{
+  const out3 = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-course-data-pb-'));
+  execFileSync(process.execPath, [path.join(here, '..', 'build.mjs'), path.join(here, 'pebble.geojsonseq'), out3]);
+  const file = JSON.parse(fs.readFileSync(path.join(out3, 'c', 'r3741806.json'), 'utf8'));
+  assert.ok(!file.unavailable, 'Pebble Beach is available');
+  assert.deepEqual(file.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1), 'all 18 holes, the 8th too');
+}
 console.log('course-data checks passed');

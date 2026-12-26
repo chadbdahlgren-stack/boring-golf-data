@@ -212,6 +212,35 @@ function courseAt(p) {
   return best;
 }
 
+/** `count` points evenly spaced along a line, both ends included. */
+function alongLine(line, count = 11) {
+  const legs = line.slice(1).map((p, i) => meters(line[i], p));
+  const total = legs.reduce((a, b) => a + b, 0);
+  return Array.from({ length: count }, (_, k) => {
+    let left = (total * k) / (count - 1);
+    let i = 0;
+    while (i < legs.length - 1 && left > legs[i]) left -= legs[i++];
+    const t = legs[i] ? Math.min(1, left / legs[i]) : 0;
+    const [a, b] = [line[i], line[i + 1]];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  });
+}
+
+/**
+ * The course most of a hole is on: at least half of the points along it, tee to green. One point
+ * isn't enough: Pebble Beach's 8th plays over the cliffs, and its middle is outside the course.
+ */
+function courseAlong(line) {
+  const pts = alongLine(line);
+  const votes = new Map();
+  for (const p of pts) {
+    const c = courseAt(p);
+    if (c) votes.set(c, (votes.get(c) ?? 0) + 1);
+  }
+  const [best] = [...votes].sort((a, b) => b[1] - a[1]);
+  return best && best[1] * 2 >= pts.length ? best[0] : undefined;
+}
+
 // ---- Bunkers, water and fairways ----
 // Each course file lists its bunker, water and fairway outlines (hz: { b, w, f }); the app
 // shares them out to the holes they're near, for reach and carry yardages and the ball's lie.
@@ -351,7 +380,15 @@ function greensNear(p) {
   return out;
 }
 
-for (const h of holeLines) courseAt(h.path[Math.floor(h.path.length / 2)])?.holes.push(h);
+// A hole goes to the course its middle is on. Holes whose middle is on no course are added after
+// those, by where most of the hole is, so they only ever fill a gap.
+const strays = [];
+for (const h of holeLines) {
+  const c = courseAt(h.path[Math.floor(h.path.length / 2)]);
+  if (c) c.holes.push(h);
+  else strays.push(h);
+}
+for (const h of strays) courseAlong(h.path)?.holes.push(h);
 for (const g of greens) courseAt(g.center)?.greens.push(g);
 for (const t of tees) {
   const c = courseAt(t);
