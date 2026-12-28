@@ -2,7 +2,7 @@
 // input (`osmium export -f geojsonseq -a type,id`), so it can be checked with sweep/check.mjs and,
 // when it shows a problem, kept as a fixture in test/.
 //
-//   node sweep/fetch.mjs "<course name, town, state>" <out.geojsonseq>
+//   node sweep/fetch.mjs "<what a golfer types> | <town, state>" <out.geojsonseq>
 //   node sweep/fetch.mjs w123456 <out.geojsonseq>        (an OpenStreetMap way or relation)
 //
 // Needs the internet (Nominatim, Overpass, the OpenStreetMap API): the course sweep runs it on
@@ -11,7 +11,7 @@ import fs from 'node:fs';
 
 const [, , query, outFile] = process.argv;
 if (!query || !outFile) {
-  console.error('usage: node sweep/fetch.mjs "<course name, town, state>" | w<id> | r<id>  <out.geojsonseq>');
+  console.error('usage: node sweep/fetch.mjs "<what a golfer types> | <town, state>" | w<id> | r<id>  <out.geojsonseq>');
   process.exit(1);
 }
 const UA = { 'User-Agent': 'BoringGolf course-data sweep (github.com/chadbdahlgren-stack/boring-golf-data)' };
@@ -30,25 +30,72 @@ async function getJson(url, init = {}, tries = 3) {
   }
 }
 
-/** The course: Nominatim's best golf-course match for the name, or the id given. */
+/**
+ * The course, found the way the app's search finds it (osmSearch in the app's src/lib/osm.ts):
+ * "golf course <what you typed>", then what you typed, then without spaces. Of the golf
+ * courses that come back, the one in the town or state given after "|", else the first.
+ */
 async function findCourse(q) {
   const m = q.match(/^([wr])(\d+)$/);
-  const url = m
-    ? `https://nominatim.openstreetmap.org/lookup?format=jsonv2&osm_ids=${m[1].toUpperCase()}${m[2]}`
-    : `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=us&limit=10&q=${encodeURIComponent(q)}`;
-  const list = await getJson(url);
-  const golf = list.filter((r) => (r.osm_type === 'way' || r.osm_type === 'relation') && (r.type === 'golf_course' || m));
-  const hit = golf[0];
-  if (!hit) return undefined;
-  const [s, n, w, e] = hit.boundingbox.map(Number);
-  return { key: `${hit.osm_type[0]}${hit.osm_id}`, name: hit.name || hit.display_name, box: [s, w, n, e] };
+  if (m) {
+    const [hit] = await getJson(`https://nominatim.openstreetmap.org/lookup?format=jsonv2&osm_ids=${m[1].toUpperCase()}${m[2]}`);
+    return hit && summary(hit, []);
+  }
+  const [typed, where = ''] = q.split('|').map((x) => x.trim());
+  const search = (text) => getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=us&limit=30&q=${encodeURIComponent(text)}`);
+  const golf = (list) => list.filter((r) => r.name && r.type === 'golf_course' && (r.osm_type === 'way' || r.osm_type === 'relation' || r.osm_type === 'node'));
+  const core = typed.replace(/\b(golf|course|club|country)\b/gi, ' ').replace(/\s+/g, ' ').trim() || typed;
+  let results = await search(`golf course ${core}`);
+  if (golf(results).length < 3) {
+    await sleep(1100);
+    results = [...results, ...(await search(typed))];
+  }
+  const squashed = core.replace(/\s+/g, '');
+  if (golf(results).length < 3 && squashed !== core) {
+    await sleep(1100);
+    results = [...results, ...(await search(squashed))];
+  }
+  const seen = new Set();
+  const found = golf(results).filter((r) => !seen.has(`${r.osm_type}${r.osm_id}`) && seen.add(`${r.osm_type}${r.osm_id}`));
+  const places = where.toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+  // "Phoenix, AZ": a place's name in the address, a state's two letters as the state.
+  const at = (r, p) => (p.length === 2 ? STATES[p] === (r.address?.state ?? '').toLowerCase() : r.display_name.toLowerCase().includes(p));
+  const hit = found.find((r) => places.length && places.every((p) => at(r, p))) ?? found.find((r) => places.some((p) => p.length === 2 && at(r, p))) ?? (places.length ? undefined : found[0]);
+  if (!hit) return { notFound: true, shown: found.slice(0, 5).map((r) => r.display_name) };
+  return summary(hit, found);
 }
 
+function summary(hit, found) {
+  const [s, n, w, e] = hit.boundingbox.map(Number);
+  return {
+    key: `${hit.osm_type[0]}${hit.osm_id}`,
+    node: hit.osm_type === 'node',
+    name: hit.name || hit.display_name,
+    box: [s, w, n, e],
+    rank: found.indexOf(hit) + 1,
+    count: found.length,
+  };
+}
+
+// State abbreviations, to match "| Phoenix, AZ" against Nominatim's "Arizona".
+const STATES = Object.fromEntries(
+  'al alabama ak alaska az arizona ar arkansas ca california co colorado ct connecticut de delaware dc district_of_columbia fl florida ga georgia hi hawaii id idaho il illinois in indiana ia iowa ks kansas ky kentucky la louisiana me maine md maryland ma massachusetts mi michigan mn minnesota ms mississippi mo missouri mt montana ne nebraska nv nevada nh new_hampshire nj new_jersey nm new_mexico ny new_york nc north_carolina nd north_dakota oh ohio ok oklahoma or oregon pa pennsylvania ri rhode_island sc south_carolina sd south_dakota tn tennessee tx texas ut utah vt vermont va virginia wa washington wv west_virginia wi wisconsin wy wyoming'
+    .split(' ')
+    .reduce((acc, w, i, a) => (i % 2 ? acc : [...acc, [w, a[i + 1].replace(/_/g, ' ')]]), []),
+);
+
 const course = await findCourse(query);
-if (!course) {
-  console.log(`NOT FOUND: OpenStreetMap has no golf course called "${query}"`);
+if (!course || course.notFound) {
+  const shown = course?.shown?.length ? ` The search shows: ${course.shown.join('; ')}.` : ' The search shows no golf courses.';
+  console.log(`NOT FOUND: searching the app's way for "${query.split('|')[0].trim()}" doesn't find it.${shown}`);
   process.exit(3);
 }
+if (course.node) {
+  console.log(`NO OUTLINE: "${course.name}" is only a pin on the map (OpenStreetMap node ${course.key.slice(1)}), with no course outline, so the app can't tell which holes are its own.`);
+  console.log(`KEY ${course.key}`);
+  process.exit(4);
+}
+if (course.rank) console.log(`Search: result ${course.rank} of ${course.count} golf courses.`);
 // Around the course, with room for holes that stick out of its outline (Pebble Beach's 8th).
 const pad = 0.004;
 const [s, w, n, e] = [course.box[0] - pad, course.box[1] - pad, course.box[2] + pad, course.box[3] + pad];
