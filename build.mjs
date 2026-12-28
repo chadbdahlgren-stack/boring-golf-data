@@ -428,7 +428,7 @@ for (const t of tees) {
 fs.mkdirSync(path.join(outDir, 'c'), { recursive: true });
 let written = 0;
 let holeCount = 0;
-const report = { passed: 0, fixed: [], unavailable: [], pins: [] };
+const report = { passed: 0, fixed: [], unavailable: [], pins: [], holeOnly: [] };
 /**
  * A course's holes for its file, from the hole lines on it, and the fixes made. `anchor` (a
  * course that's only a pin) is where to start when two sets of holes share numbers.
@@ -512,7 +512,13 @@ function courseHoles(c, { anchor, quiet } = {}) {
       ...(outline ? { outline: outline.map(round) } : {}),
     });
   }
-  return { holes: [...byNumber.values()].sort((a, b) => a.n - b.n), fixes, mixed: left.length > 0, label: picked[0] && holeRef(picked[0].line.tags)?.label };
+  return {
+    holes: [...byNumber.values()].sort((a, b) => a.n - b.n),
+    fixes,
+    mixed: left.length > 0,
+    label: picked[0] && holeRef(picked[0].line.tags)?.label,
+    lines: picked.map((x) => x.line),
+  };
 }
 
 for (const c of courses.values()) {
@@ -545,6 +551,7 @@ for (const c of courses.values()) {
 // least 9 holes that pass the app's check, so a pin never takes worse maps than it had (none).
 const PIN_REACH_M = 2500;
 let pinFiles = 0;
+const claimed = new Set(); // hole lines on no outline that a pin's file took
 const looseGrid = new Map();
 for (const h of loose) {
   const k = cell(h.path[0][0], h.path[0][1]);
@@ -559,7 +566,7 @@ for (const pin of pins) {
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) nearby.push(...(looseGrid.get(`${y + dy}:${x + dx}`) ?? []));
   const lines = host ? host.holes : nearby.filter((h) => meters(pin.at, h.path[Math.floor(h.path.length / 2)]) < PIN_REACH_M);
   if (!lines.length) continue;
-  const { holes, fixes, mixed, label } = courseHoles({ key: pin.key, name: pin.name, holes: lines }, { anchor: pin.at, quiet: true });
+  const { holes, fixes, mixed, label, lines: used } = courseHoles({ key: pin.key, name: pin.name, holes: lines }, { anchor: pin.at, quiet: true });
   if (holes.length < 9) continue;
   // Around a pin on no outline, two courses' holes and nothing in their names saying which is
   // the pin's: no file, rather than a guess.
@@ -569,10 +576,72 @@ for (const pin of pins) {
   const file = { v: 1, key: pin.key, name: pin.name, holes, ...(host?.tees ? { tees: host.tees.map(round) } : {}), ...(host?.hz ? { hz: host.hz } : {}) };
   if (!appCheck(file).ok) continue;
   fs.writeFileSync(path.join(outDir, 'c', `${pin.key}.json`), JSON.stringify(file));
+  for (const h of used) claimed.add(h);
   report.pins.push({ key: pin.key, name: pin.name, from: host ? host.key : 'hole lines on no course', holes: holes.length, ...(fixes.length ? { fixes } : {}) });
   pinFiles++;
   holeCount += holes.length;
 }
+
+// Courses that are only their holes: hole lines on no outline, near no pin, whose names say
+// which course they are ("Pacific Dunes Hole 7", "Peter Hay 3"). OpenStreetMap has no course
+// to search for, so the app couldn't find them. The lines with one name, near each other, are
+// one course: its file goes under a nearby outline of that name that has no holes of its own,
+// else under the line of its lowest hole (a way id like any other). Every one is listed in
+// search.json, which the app's search and nearby list read beside OpenStreetMap's.
+const LOOSE_REACH_M = 1500;
+const holeNamed = (name) =>
+  (name ?? '')
+    .replace(/[\s\-#:/.,]*(?:hole|no\.?|#)?[\s#]*\d{1,2}\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+const looseGroups = new Map(); // label -> clusters of lines
+for (const h of loose) {
+  if (claimed.has(h)) continue;
+  const label = holeRef(h.tags)?.label;
+  const name = holeNamed(h.tags.name);
+  if (!label || !/[a-z].*[a-z].*[a-z]/i.test(name)) continue;
+  const mid = h.path[Math.floor(h.path.length / 2)];
+  const clusters = looseGroups.get(label) ?? [];
+  // Joins every cluster it's near (a course is a chain of holes, each near the last).
+  const near = clusters.filter((c) => c.some((o) => meters(mid, o.path[Math.floor(o.path.length / 2)]) < LOOSE_REACH_M));
+  const merged = [h, ...near.flat()];
+  looseGroups.set(label, [...clusters.filter((c) => !near.includes(c)), merged]);
+}
+const search = []; // { k, n, at, s? }
+let holeOnlyFiles = 0;
+for (const [label, clusters] of looseGroups) {
+  for (const lines of clusters) {
+    // The name most of the lines give, as mapped ("Pacific Dunes", not "pacificdunes").
+    const counts = Object.groupBy(lines, (h) => holeNamed(h.tags.name));
+    const name = Object.entries(counts).sort((a, b) => b[1].length - a[1].length)[0][0];
+    const mids = lines.map((h) => h.path[Math.floor(h.path.length / 2)]);
+    const at = round([mids.reduce((s, p) => s + p[0], 0) / mids.length, mids.reduce((s, p) => s + p[1], 0) / mids.length]);
+    const { holes, fixes } = courseHoles({ key: '', name, holes: lines }, { quiet: true });
+    if (holes.length < 9) continue;
+    // An outline of this name close by that got no holes (the holes were drawn just outside it).
+    const y = Math.floor(at[0] / GRID);
+    const x = Math.floor(at[1] / GRID);
+    const around = new Set();
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const k of grid.get(`${y + dy}:${x + dx}`) ?? []) around.add(k);
+    const host = [...around]
+      .map((k) => courses.get(k))
+      .find((c) => !c.numbers?.length && c.name && nameMatches(c.name, label) && c.rings.some((r) => meters(centroid(r), at) < PIN_REACH_M));
+    const first = holes[0].n;
+    const line = lines.find((h) => holeRef(h.tags)?.n === first) ?? lines[0];
+    const key = host ? host.key : `${line.tags['@type'] === 'relation' ? 'r' : 'w'}${line.tags['@id']}`;
+    // `loose`: the holes aren't on an outline, so live OpenStreetMap has nothing to add to them.
+    const file = { v: 1, key, name: host ? host.name : name, loose: true, holes };
+    if (!appCheck(file).ok) continue;
+    fs.writeFileSync(path.join(outDir, 'c', `${key}.json`), JSON.stringify(file));
+    if (host) host.numbers = holes.map((h) => h.n);
+    search.push({ k: key, n: file.name, at, ...(stateAt(at) ? { s: stateAt(at) } : {}) });
+    report.holeOnly.push({ key, name: file.name, holes: holes.length, ...(host ? { outline: host.key } : {}), ...(fixes.length ? { fixes } : {}) });
+    holeOnlyFiles++;
+    holeCount += holes.length;
+  }
+}
+search.sort((a, b) => a.n.localeCompare(b.n));
+fs.writeFileSync(path.join(outDir, 'search.json'), JSON.stringify({ v: 1, generated: new Date().toISOString(), courses: search }));
 
 // What the check found, for a look each week: which courses were fixed and how, and which
 // are not available and why.
@@ -593,6 +662,9 @@ fs.writeFileSync(
     // Courses that are only a pin, given maps from the outline they're on or the holes round them.
     pins: report.pins.length,
     pinCourses: report.pins,
+    // Courses that are only their holes (no outline, no pin), found by the holes' names.
+    holeOnly: report.holeOnly.length,
+    holeOnlyCourses: report.holeOnly.sort(byName),
     // Hole lines left out, by reason (20,000 of 163,000 on 2026-12-26).
     dropped: Object.fromEntries(
       Object.entries(Object.groupBy(dropped, (d) => d.why.replace(/\d+|"[^"]*"/g, '…'))).map(([k, v]) => [k, v.length]).sort((a, b) => b[1] - a[1]),
@@ -615,7 +687,7 @@ fs.writeFileSync(
 
 fs.writeFileSync(
   path.join(outDir, 'index.json'),
-  JSON.stringify({ v: 1, generated: new Date().toISOString(), courses: written, pins: pinFiles, holes: holeCount, source: 'OpenStreetMap contributors (ODbL)' }),
+  JSON.stringify({ v: 1, generated: new Date().toISOString(), courses: written, pins: pinFiles, holeOnly: holeOnlyFiles, holes: holeCount, source: 'OpenStreetMap contributors (ODbL)' }),
 );
 // Every course without a proper map (no holes, or gaps in its 9 or 18), with its state, so they
 // can be listed and fixed. Courses without a name are counted but can't be searched in the app.
@@ -681,5 +753,5 @@ if (fs.existsSync(staticDir)) fs.cpSync(staticDir, outDir, { recursive: true });
 console.log(`read ${lines} features: ${courses.size} courses, ${holeLines.length} holes, ${greens.length} greens, ${tees.length} tee boxes, ${hazardCount} bunkers, ponds and fairways`);
 console.log(`hole lines left out: ${dropped.length}`);
 console.log(`course check: ${report.passed} passed, ${report.fixed.length} fixed, ${report.unavailable.length} not available (see course-check.csv)`);
-console.log(`wrote ${written} course files and ${pinFiles} for courses that are only a pin (of ${pins.length}), ${holeCount} holes, to ${outDir}`);
+console.log(`wrote ${written} course files, ${pinFiles} for courses that are only a pin (of ${pins.length}) and ${holeOnlyFiles} for courses that are only their holes, ${holeCount} holes, to ${outDir}`);
 console.log(`${complete} courses fully mapped; ${named.length} named courses without a proper map (${states.length} state outlines)`);

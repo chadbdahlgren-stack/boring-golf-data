@@ -44,7 +44,9 @@ async function courseDataHoles(baseUrl, osmType, osmId) {
         // (Those files carry the problems found instead of holes.)
         if (data.unavailable)
             return { holes: [], unavailable: true };
-        return { holes: parseCourseFile(data) };
+        // `loose`: a course that's only its holes, on no outline (Pacific Dunes): live
+        // OpenStreetMap has no course there to add anything from.
+        return { holes: parseCourseFile(data), ...(data.loose ? { loose: true } : {}) };
     }
     finally {
         clearTimeout(timer);

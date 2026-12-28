@@ -84,7 +84,20 @@ const STATES = Object.fromEntries(
     .reduce((acc, w, i, a) => (i % 2 ? acc : [...acc, [w, a[i + 1].replace(/_/g, ' ')]]), []),
 );
 
-const course = await findCourse(query);
+let course = await findCourse(query);
+// Not on the map as a course: maybe only its holes are ("Pacific Dunes Hole 7"), which the
+// app finds in the build's search.json. Fetch the town's golf map (about 4 miles each way) and
+// let sweep/check.mjs look there.
+const town = query.split('|')[1]?.trim();
+if (course?.notFound && town) {
+  await sleep(1100);
+  const [place] = await getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=us&limit=1&q=${encodeURIComponent(town)}`);
+  if (place) {
+    const [la, lo] = [Number(place.lat), Number(place.lon)];
+    console.log(`NOT ON THE MAP AS A COURSE: looking for its holes around ${town}.`);
+    course = { key: 'search', name: query.split('|')[0].trim(), box: [la - 0.06, lo - 0.08, la + 0.06, lo + 0.08], shown: course.shown };
+  }
+}
 if (!course || course.notFound) {
   const shown = course?.shown?.length ? ` The search shows: ${course.shown.join('; ')}.` : ' The search shows no golf courses.';
   console.log(`NOT FOUND: searching the app's way for "${query.split('|')[0].trim()}" doesn't find it.${shown}`);

@@ -110,9 +110,10 @@ assert.ok(fs.readFileSync(path.join(out, 'course-check.csv'), 'utf8').startsWith
 // From the course sweep (sweep/), 2026-12-28. A course file for each, built alone.
 const built = (fixture) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-course-data-sw-'));
-  execFileSync(process.execPath, [path.join(here, '..', 'build.mjs'), path.join(here, fixture), dir]);
+  execFileSync(process.execPath, [path.join(here, '..', 'build.mjs'), path.resolve(here, fixture), dir]);
   return (key) => {
     const f = path.join(dir, 'c', `${key}.json`);
+    if (key === 'search') return JSON.parse(fs.readFileSync(path.join(dir, 'search.json'), 'utf8'));
     return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : undefined;
   };
 };
@@ -132,6 +133,37 @@ const pars = (file) => file.holes.map((h) => h.par).join('');
   assert.ok(dunes, 'the pin gets a course file');
   assert.equal(dunes.holes.length, 18);
   assert.equal(pars(dunes), '435443445443543445', "Bandon Dunes' pars, not Pacific Dunes'");
+}
+// Pacific Dunes is only its holes ("Pacific Dunes Hole 7"): no outline, no pin, nothing on the
+// map to search for. The build makes it a course from the holes' names and lists it in
+// search.json. (The fixture has no line for hole 14; the card's 3-3-5-4 round the turn shows
+// these are Pacific Dunes' holes, not the neighbours'.)
+{
+  const bandon = built('bandon.geojsonseq');
+  const { courses } = bandon('search');
+  assert.deepEqual(courses.map((c) => c.n), ['Pacific Dunes'], 'only Pacific Dunes is a course found by its holes');
+  const pacific = bandon(courses[0].k);
+  assert.ok(pacific?.loose, 'its file says the holes are on no outline');
+  assert.equal(pacific.holes.length, 17);
+  assert.equal(pars(pacific), '44543444433545435', "Pacific Dunes' pars, without 14");
+  assert.ok(Math.abs(courses[0].at[0] - 43.199) < 0.01 && Math.abs(courses[0].at[1] + 124.393) < 0.01, 'listed where it is');
+  // Bandon Dunes' holes went to its pin; they aren't made into a second course.
+  assert.ok(!courses.some((c) => /bandon/i.test(c.n)));
+}
+// When the map has an outline of that name close by with no holes of its own (the holes were
+// drawn just outside it), the holes go to that outline's file, so its search result opens with
+// them. Here a made-up "Pacific Dunes Golf Course" outline is drawn 1 km east of the holes.
+{
+  const fixture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bg-fixture-')), 'pacific.geojsonseq');
+  const [lat, lon] = [43.2, -124.38];
+  const d = 0.001;
+  const square = [[lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d], [lon - d, lat + d], [lon - d, lat - d]];
+  const outline = { type: 'Feature', geometry: { type: 'Polygon', coordinates: [square] }, properties: { '@type': 'way', '@id': 999, leisure: 'golf_course', name: 'Pacific Dunes Golf Course' } };
+  fs.writeFileSync(fixture, fs.readFileSync(path.join(here, 'bandon.geojsonseq'), 'utf8').trimEnd() + '\n' + JSON.stringify(outline) + '\n');
+  const out = built(fixture);
+  const { courses } = out('search');
+  assert.deepEqual(courses.map((c) => [c.k, c.n]), [['w999', 'Pacific Dunes Golf Course']]);
+  assert.equal(out('w999').holes.length, 17, 'the outline gets the holes');
 }
 // Augusta National's outline also holds the Par 3 course, numbered 1-9 like the big course's
 // front nine, and here its lines come first. The front nine is still the big course's: the

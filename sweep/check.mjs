@@ -12,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [, , input, key, label, pinArg] = process.argv;
+const [, , input, keyArg, label, pinArg] = process.argv;
+let key = keyArg;
 if (!input || !key) {
   console.error('usage: node sweep/check.mjs <course.geojsonseq> <course key> ["Course name"]');
   process.exit(1);
@@ -23,6 +24,20 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-sweep-'));
 execFileSync(process.execPath, [path.join(root, 'build.mjs'), input, out], { env: { ...process.env, BG_EXPLAIN: '1' } });
 
 const read = (f) => JSON.parse(fs.readFileSync(path.join(out, f), 'utf8'));
+// A course not on the map as a course (sweep/fetch.mjs fetched its town): the app finds it in
+// search.json, from its holes' names, with the app's own matching.
+let foundBy = '';
+if (key === 'search') {
+  const { indexMatches } = createRequire(import.meta.url)('../appcheck/courseIndex.js');
+  const typed = (label ?? '').split('|')[0].trim();
+  const hit = read('search.json').courses.find((c) => indexMatches(c.n, typed));
+  if (!hit) {
+    console.log(`### ${typed}\nNOT FOUND: not on the map as a course, and no holes named for it around ${(label ?? '').split('|')[1]?.trim() ?? 'its town'}. The app opens it as a scorecard.\nRESULT gaps`);
+    process.exit(0);
+  }
+  key = hit.k;
+  foundBy = `Not on the map as a course; found by its holes' names ("${hit.n}"), as the app's search finds it in search.json.`;
+}
 const check = read('course-check.json');
 const explain = read('explain.json');
 const fileAt = path.join(out, 'c', `${key}.json`);
@@ -32,6 +47,7 @@ const lines = [];
 const say = (s = '') => lines.push(s);
 
 say(`### ${name} (${key}, https://www.openstreetmap.org/${{ w: 'way', r: 'relation', n: 'node' }[key[0]]}/${key.slice(1)})`);
+if (foundBy) say(foundBy);
 const left = explain[key] ?? [];
 // Hole lines on no course at all, near this one (they may be this course's).
 const loose = explain.none ?? [];
