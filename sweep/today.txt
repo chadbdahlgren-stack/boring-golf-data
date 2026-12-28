@@ -1,6 +1,4 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
-Pacific Dunes | Bandon, OR
-Peter Hay | Pebble Beach, CA
-Mink Meadows | Vineyard Haven, MA
+The Hay | Pebble Beach, CA
