@@ -25,7 +25,8 @@ function dataSiteLive(base) {
  */
 async function courseDataHoles(baseUrl, osmType, osmId) {
     const base = baseUrl.replace(/\/$/, '');
-    const url = `${base}/c/${osmType === 'way' ? 'w' : 'r'}${osmId}.json`;
+    // A course that's only a pin (node) has a file when the build found its holes around it.
+    const url = `${base}/c/${osmType[0]}${osmId}.json`;
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 8000);
     try {

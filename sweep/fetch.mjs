@@ -141,7 +141,10 @@ const emit = (type, id, tags, geometry) =>
   out.push('\x1e' + JSON.stringify({ type: 'Feature', geometry, properties: { '@type': type, '@id': id, ...tags } }));
 for (const el of data.elements) {
   const t = el.tags ?? {};
-  if (el.type === 'way' && el.geometry) {
+  if (el.type === 'node' && t.leisure === 'golf_course') {
+    // A course that's only a pin.
+    emit('node', el.id, t, { type: 'Point', coordinates: [el.lon, el.lat] });
+  } else if (el.type === 'way' && el.geometry) {
     const c = el.geometry.map(xy);
     // As osmium does: a closed way that's an area comes out as a Polygon, a line as a LineString.
     if (closed(c) && t.golf !== 'hole') emit('way', el.id, t, { type: 'Polygon', coordinates: [c] });

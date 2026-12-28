@@ -3,7 +3,8 @@
 # courses.txt: what a golfer types | town, state.
 Bethpage Black | Farmingdale, NY
 Bandon Dunes | Bandon, OR
-Augusta National | Augusta, GA
-Harding Park | San Francisco, CA
-East Potomac Golf Course | DC
-East Potomac Links | DC
+Pacific Dunes | Bandon, OR
+East Potomac | DC
+Shadow Creek | NV
+Bay Hill | Orlando, FL
+Medinah | IL

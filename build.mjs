@@ -124,7 +124,7 @@ function mapGaps(numbers) {
 const require = createRequire(import.meta.url);
 const { checkCourse } = require('./appcheck/courseCheck.js');
 const { parseCourseFile } = require('./appcheck/courseData.js');
-const { holeRef, pickHoleLines } = require('./appcheck/holeRefs.js');
+const { holeRef, nameMatches, pickHoleLines } = require('./appcheck/holeRefs.js');
 
 // The par the app assumes for a hole with none (as the app's course loading does).
 const DEFAULT_PARS = [4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
@@ -184,6 +184,7 @@ function appCheck(file) {
 }
 
 const courses = new Map(); // key -> { key, name, rings, area, holes: [], greens: [] }
+const pins = []; // { key, name, at }
 const grid = new Map(); // "x:y" -> course keys
 const holeLines = [];
 const greens = [];
@@ -355,6 +356,10 @@ for await (let line of rl) {
     const c = { key, name: p.name ?? '', state: p['addr:state'], rings, area: rings.reduce((s, r) => s + ringArea(r), 0), holes: [], greens: [] };
     courses.set(key, c);
     indexCourse(c);
+  } else if (p.leisure === 'golf_course' && type === 'node' && p.name && f.geometry?.type === 'Point') {
+    // A course that's only a pin (Bethpage Black, Bandon Dunes): given its own file below, from
+    // the outline it's on or the hole lines around it.
+    pins.push({ key: `n${id}`, name: p.name, at: latLon(f.geometry.coordinates) });
   } else if (p.golf === 'hole' && f.geometry?.type === 'LineString') {
     // Skip a hole drawn as a closed shape (its outline): it has no tee-to-green line, and its
     // start is its end, so the tee would land on the green. Another line for the hole may exist.
@@ -398,6 +403,7 @@ function greensNear(p) {
 // A hole goes to the course its middle is on. Holes whose middle is on no course are added after
 // those, by where most of the hole is, so they only ever fill a gap.
 const strays = [];
+const loose = []; // hole lines on no course outline
 for (const h of holeLines) {
   const c = courseAt(h.path[Math.floor(h.path.length / 2)]);
   if (c) c.holes.push(h);
@@ -406,7 +412,10 @@ for (const h of holeLines) {
 for (const h of strays) {
   const c = courseAlong(h.path);
   if (c) c.holes.push(h);
-  else drop(h, 'not on any course outline');
+  else {
+    drop(h, 'not on any course outline');
+    loose.push(h);
+  }
 }
 // Outline holes go to the course they're on, for the report.
 for (const d of dropped) d.course ??= courseAt(d.at)?.key;
@@ -419,19 +428,26 @@ for (const t of tees) {
 fs.mkdirSync(path.join(outDir, 'c'), { recursive: true });
 let written = 0;
 let holeCount = 0;
-const report = { passed: 0, fixed: [], unavailable: [] };
-for (const c of courses.values()) {
+const report = { passed: 0, fixed: [], unavailable: [], pins: [] };
+/**
+ * A course's holes for its file, from the hole lines on it, and the fixes made. `anchor` (a
+ * course that's only a pin) is where to start when two sets of holes share numbers.
+ */
+function courseHoles(c, { anchor, quiet } = {}) {
   const byNumber = new Map();
   const fixes = [];
   // One course's lines, one per hole: where the outline holds another course's holes too
   // ("7 - #5" beside plain "7"), only one course's are kept, as the app does with live maps.
   // Of two lines for a hole, one that ends on a green wins.
   const endsOnGreen = (h) => (nearestGreen(greensNear(h.path[h.path.length - 1]), h.path[h.path.length - 1]) ? 1 : 0);
-  const { picked, left } = pickHoleLines(c.holes, (h) => h.tags, c.name, endsOnGreen);
+  // Then of two lines for a hole, the one a golfer walks to from the hole before (Augusta's Par 3
+  // course is numbered 1-9 inside the big course's outline).
+  const ends = (h) => [h.path[0], h.path[h.path.length - 1]];
+  const { picked, left } = pickHoleLines(c.holes, (h) => h.tags, c.name, endsOnGreen, ends, anchor);
   for (const label of left) fixes.push(`left out another course's holes (${label ? `marked "${label}"` : 'plain numbers'})`);
   const used = new Set(picked.map((x) => x.line));
   for (const h of c.holes) {
-    if (used.has(h)) continue;
+    if (used.has(h) || quiet) continue;
     const ref = holeRef(h.tags);
     drop(
       h,
@@ -496,9 +512,13 @@ for (const c of courses.values()) {
       ...(outline ? { outline: outline.map(round) } : {}),
     });
   }
-  c.numbers = [...byNumber.keys()];
-  if (!byNumber.size) continue;
-  const holes = [...byNumber.values()].sort((a, b) => a.n - b.n);
+  return { holes: [...byNumber.values()].sort((a, b) => a.n - b.n), fixes, mixed: left.length > 0, label: picked[0] && holeRef(picked[0].line.tags)?.label };
+}
+
+for (const c of courses.values()) {
+  const { holes, fixes } = courseHoles(c);
+  c.numbers = holes.map((h) => h.n);
+  if (!holes.length) continue;
   const file = { v: 1, key: c.key, name: c.name, holes, ...(c.tees ? { tees: c.tees.map(round) } : {}), ...(c.hz ? { hz: c.hz } : {}) };
   // The app's check, on the fixed course. One that still fails is published as not available,
   // so the app says sorry instead of starting a round on maps that don't work.
@@ -518,6 +538,42 @@ for (const c of courses.values()) {
   }
 }
 
+// Courses that are only a pin. On an outline (Bethpage's five courses share one), the pin's
+// course's holes from it: "Bethpage Black" takes the "Black - 7" lines. On no outline (Bandon
+// Dunes' holes are drawn with no outline round them), the hole lines on no course near the pin:
+// "Bandon Dunes Hole 7" rather than "Pacific Dunes Hole 7". Written only when the pin gets at
+// least 9 holes that pass the app's check, so a pin never takes worse maps than it had (none).
+const PIN_REACH_M = 2500;
+let pinFiles = 0;
+const looseGrid = new Map();
+for (const h of loose) {
+  const k = cell(h.path[0][0], h.path[0][1]);
+  if (!looseGrid.has(k)) looseGrid.set(k, []);
+  looseGrid.get(k).push(h);
+}
+for (const pin of pins) {
+  const host = courseAt(pin.at);
+  const y = Math.floor(pin.at[0] / GRID);
+  const x = Math.floor(pin.at[1] / GRID);
+  const nearby = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) nearby.push(...(looseGrid.get(`${y + dy}:${x + dx}`) ?? []));
+  const lines = host ? host.holes : nearby.filter((h) => meters(pin.at, h.path[Math.floor(h.path.length / 2)]) < PIN_REACH_M);
+  if (!lines.length) continue;
+  const { holes, fixes, mixed, label } = courseHoles({ key: pin.key, name: pin.name, holes: lines }, { anchor: pin.at, quiet: true });
+  if (holes.length < 9) continue;
+  // Around a pin on no outline, two courses' holes and nothing in their names saying which is
+  // the pin's: no file, rather than a guess.
+  if (!host && mixed && !nameMatches(pin.name, label)) continue;
+  // On an outline whose holes are all one course, the pin is that course (a clubhouse pin):
+  // the same holes, so the search result that's a pin opens with the maps too.
+  const file = { v: 1, key: pin.key, name: pin.name, holes, ...(host?.tees ? { tees: host.tees.map(round) } : {}), ...(host?.hz ? { hz: host.hz } : {}) };
+  if (!appCheck(file).ok) continue;
+  fs.writeFileSync(path.join(outDir, 'c', `${pin.key}.json`), JSON.stringify(file));
+  report.pins.push({ key: pin.key, name: pin.name, from: host ? host.key : 'hole lines on no course', holes: holes.length, ...(fixes.length ? { fixes } : {}) });
+  pinFiles++;
+  holeCount += holes.length;
+}
+
 // What the check found, for a look each week: which courses were fixed and how, and which
 // are not available and why.
 const byName = (a, b) => a.name.localeCompare(b.name);
@@ -534,6 +590,9 @@ fs.writeFileSync(
     unavailable: report.unavailable.length,
     fixedCourses: report.fixed,
     unavailableCourses: report.unavailable,
+    // Courses that are only a pin, given maps from the outline they're on or the holes round them.
+    pins: report.pins.length,
+    pinCourses: report.pins,
     // Hole lines left out, by reason (20,000 of 163,000 on 2026-12-26).
     dropped: Object.fromEntries(
       Object.entries(Object.groupBy(dropped, (d) => d.why.replace(/\d+|"[^"]*"/g, '…'))).map(([k, v]) => [k, v.length]).sort((a, b) => b[1] - a[1]),
@@ -556,7 +615,7 @@ fs.writeFileSync(
 
 fs.writeFileSync(
   path.join(outDir, 'index.json'),
-  JSON.stringify({ v: 1, generated: new Date().toISOString(), courses: written, holes: holeCount, source: 'OpenStreetMap contributors (ODbL)' }),
+  JSON.stringify({ v: 1, generated: new Date().toISOString(), courses: written, pins: pinFiles, holes: holeCount, source: 'OpenStreetMap contributors (ODbL)' }),
 );
 // Every course without a proper map (no holes, or gaps in its 9 or 18), with its state, so they
 // can be listed and fixed. Courses without a name are counted but can't be searched in the app.
@@ -622,5 +681,5 @@ if (fs.existsSync(staticDir)) fs.cpSync(staticDir, outDir, { recursive: true });
 console.log(`read ${lines} features: ${courses.size} courses, ${holeLines.length} holes, ${greens.length} greens, ${tees.length} tee boxes, ${hazardCount} bunkers, ponds and fairways`);
 console.log(`hole lines left out: ${dropped.length}`);
 console.log(`course check: ${report.passed} passed, ${report.fixed.length} fixed, ${report.unavailable.length} not available (see course-check.csv)`);
-console.log(`wrote ${written} course files with ${holeCount} holes to ${outDir}`);
+console.log(`wrote ${written} course files and ${pinFiles} for courses that are only a pin (of ${pins.length}), ${holeCount} holes, to ${outDir}`);
 console.log(`${complete} courses fully mapped; ${named.length} named courses without a proper map (${states.length} state outlines)`);

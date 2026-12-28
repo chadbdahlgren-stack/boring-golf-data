@@ -7,6 +7,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const pathYards = (pts) =>
+  pts.slice(1).reduce((s, p, i) => {
+    const [a, b] = [pts[i], p];
+    const k = Math.cos((a[0] * Math.PI) / 180);
+    return s + 111195 * Math.hypot(b[0] - a[0], (b[1] - a[1]) * k);
+  }, 0) * 1.0936133;
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-course-data-'));
 console.log(execFileSync(process.execPath, [path.join(here, '..', 'build.mjs'), path.join(here, 'pinehurst.geojsonseq'), out]).toString());
 
@@ -100,5 +106,40 @@ assert.ok(fs.readFileSync(path.join(out, 'course-check.csv'), 'utf8').startsWith
   const file = JSON.parse(fs.readFileSync(path.join(out3, 'c', 'r3741806.json'), 'utf8'));
   assert.ok(!file.unavailable, 'Pebble Beach is available');
   assert.deepEqual(file.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1), 'all 18 holes, the 8th too');
+}
+// From the course sweep (sweep/), 2026-12-28. A course file for each, built alone.
+const built = (fixture) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-course-data-sw-'));
+  execFileSync(process.execPath, [path.join(here, '..', 'build.mjs'), path.join(here, fixture), dir]);
+  return (key) => {
+    const f = path.join(dir, 'c', `${key}.json`);
+    return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : undefined;
+  };
+};
+const pars = (file) => file.holes.map((h) => h.par).join('');
+// Bethpage Black is only a pin, on the one outline that holds all five Bethpage courses
+// ("Black - 7", "Red - 7"...). The pin gets the Black's 18 holes: par 71, as on its card.
+{
+  const black = built('bethpage.geojsonseq')('n2854158382');
+  assert.ok(black, 'the pin gets a course file');
+  assert.equal(black.holes.length, 18);
+  assert.equal(pars(black), '443544534444534434', "the Black's pars");
+}
+// Bandon Dunes is only a pin, and its holes have no outline round them, beside Pacific Dunes'
+// and Bandon Preserve's. The pin gets the 18 named "Bandon Dunes Hole N": par 72, as on its card.
+{
+  const dunes = built('bandon.geojsonseq')('n3668057526');
+  assert.ok(dunes, 'the pin gets a course file');
+  assert.equal(dunes.holes.length, 18);
+  assert.equal(pars(dunes), '435443445443543445', "Bandon Dunes' pars, not Pacific Dunes'");
+}
+// Augusta National's outline also holds the Par 3 course, numbered 1-9 like the big course's
+// front nine, and here its lines come first. The front nine is still the big course's: the
+// holes a golfer walks to from the 18th green and on round.
+{
+  const augusta = built('augusta.geojsonseq')('w871993734');
+  assert.equal(augusta.holes.length, 18);
+  assert.equal(pars(augusta), '454343454443545344', "the big course's pars");
+  assert.ok(augusta.holes.filter((h) => h.n <= 9).every((h) => pathYards(h.path) > 150), 'no 100-yard Par 3 course holes');
 }
 console.log('course-data checks passed');

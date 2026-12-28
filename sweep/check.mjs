@@ -31,16 +31,26 @@ const name = file?.name || label || key;
 const lines = [];
 const say = (s = '') => lines.push(s);
 
-say(`### ${name} (${key}, https://www.openstreetmap.org/${key[0] === 'w' ? 'way' : 'relation'}/${key.slice(1)})`);
+say(`### ${name} (${key}, https://www.openstreetmap.org/${{ w: 'way', r: 'relation', n: 'node' }[key[0]]}/${key.slice(1)})`);
 const left = explain[key] ?? [];
 // Hole lines on no course at all, near this one (they may be this course's).
 const loose = explain.none ?? [];
 let gaps = false;
 if (key[0] === 'n') {
-  // Only a pin: which course outlines are around it, and what each has.
-  gaps = true;
+  // Only a pin: the file the build made for it, if any, and the course outlines around it.
   const pin = pinArg.split(',').map(Number);
-  say(`Only a pin on the map (no outline), at ${pin.join(',')}. The app opens it with no hole maps. Outlines around it:`);
+  const own = check.pinCourses?.find((c) => c.key === key);
+  if (file && own) {
+    const want = file.holes.some((h) => h.n > 9) ? 18 : 9;
+    const missing = Array.from({ length: want }, (_, i) => i + 1).filter((n) => !file.holes.some((h) => h.n === n));
+    gaps = missing.length > 0;
+    say(`Only a pin on the map, at ${pin.join(',')}. Its holes come from ${own.from === 'hole lines on no course' ? 'the hole lines around it' : `the outline it's on (${own.from})`}: ${file.holes.length} holes${missing.length ? `; no map for ${missing.join(', ')}` : ', all there'}.`);
+    if (own.fixes?.length) say(`Fixed by the build: ${own.fixes.join('; ')}.`);
+    say('Outlines around it:');
+  } else {
+    gaps = true;
+    say(`Only a pin on the map (no outline), at ${pin.join(',')}, and the build found no holes of its own around it: the app opens it with no hole maps. Outlines around it:`);
+  }
   const raw = fs.readFileSync(input, 'utf8').split('\n').map((l) => l.replace(/^\x1e/, '').trim()).filter(Boolean).map((l) => JSON.parse(l));
   const R = 6371008.8;
   const m = (a, b) => R * Math.hypot(((b[0] - a[0]) * Math.PI) / 180, (((b[1] - a[1]) * Math.PI) / 180) * Math.cos((a[0] * Math.PI) / 180));

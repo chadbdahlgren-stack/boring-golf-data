@@ -10,6 +10,7 @@
 // loading (osm.ts) and by the weekly course-data build (copied there by export-course-check).
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.holeRef = holeRef;
+exports.nameMatches = nameMatches;
 exports.pickHoleLines = pickHoleLines;
 // "- #2", "No. 2" and "(2)" all mark course 2; "Hole 7" says nothing about which course.
 const tidy = (s) => s
@@ -21,7 +22,7 @@ function holeRef(tags) {
     const ref = (tags.ref ?? '').trim();
     let m = ref.match(/^(\d{1,2})(?!\d|\.\d)(.*)$/); // "7", "7 - #2", "7a"
     if (m)
-        return valid(+m[1], tidy(m[2]));
+        return valid(+m[1], tidy(m[2]) || nameLabel(tags.name, +m[1]));
     m = ref.match(/^(.*?[a-z].*?)[\s\-#:/.]*(\d{1,2})$/i); // "Red 7", "A7", "North-7"
     if (m)
         return valid(+m[2], tidy(m[1]));
@@ -31,10 +32,25 @@ function holeRef(tags) {
     m = (tags.name ?? '').trim().match(/^(?:hole|no\.?|number|#)?\s*#?\s*(\d{1,2})$/i);
     return m ? valid(+m[1], '') : undefined;
 }
+/**
+ * The course a hole's name gives, when its ref is a plain number: "Bandon Dunes Hole 7" and
+ * "Fleming 7" are hole 7 of Bandon Dunes and of the Fleming nine. A name that isn't the course
+ * and the number ("Cape Hole", "The Road Hole 17") says nothing.
+ */
+function nameLabel(name, n) {
+    const m = (name ?? '').trim().match(/^(.*?[a-z].*?)[\s\-#:/.,]*(?:hole|no\.?|#)?[\s#]*(\d{1,2})$/i);
+    if (!m || +m[2] !== n)
+        return '';
+    const label = tidy(m[1].replace(/\b(hole|the)\b/gi, ''));
+    return label.length >= 3 ? label : '';
+}
 function valid(n, label) {
     return n >= 1 && n <= 36 ? { n, label } : undefined;
 }
-/** Whether a course's name points at a label: "Pinehurst No. 2" at "2", "The Cradle" at "tc". */
+/**
+ * Whether a course's name points at a label: "Pinehurst No. 2" at "2", "The Cradle" at "tc",
+ * "Bethpage Black" at "black", "Bandon Dunes Golf Resort" at "bandondunes".
+ */
 function nameMatches(name, label) {
     if (!label)
         return false;
@@ -44,7 +60,23 @@ function nameMatches(name, label) {
     if (words.includes(label))
         return true;
     const initials = words.map((w) => w[0]).join('');
-    return label.length >= 2 && initials === label;
+    if (label.length >= 2 && initials === label)
+        return true;
+    // A run of the name's words, written together ("bandondunes", "pacificdunes golf").
+    for (let i = 0; i < words.length; i++) {
+        let run = '';
+        for (let j = i; j < words.length && run.length < label.length; j++) {
+            run += words[j];
+            if (run === label && j > i)
+                return true;
+        }
+    }
+    return false;
+}
+/** Meters between two points (near enough over a golf course). */
+function meters(a, b) {
+    const k = Math.cos((a[0] * Math.PI) / 180);
+    return 111_195 * Math.hypot(b[0] - a[0], (b[1] - a[1]) * k);
 }
 /**
  * The hole lines a course keeps, one per number.
@@ -53,12 +85,13 @@ function nameMatches(name, label) {
  *   courses' holes: only one label's lines are kept, the one the course's name points at, else
  *   the one with the most holes. Labels that don't share numbers (a course numbered "1 - #4" on
  *   some holes and "5" on others) are one course and all kept.
- * - Two lines for the same hole: the higher `score` wins (say, the one that ends on a green),
- *   then the first.
+ * - Two lines for the same hole: the higher `score` wins (say, the one that ends on a green);
+ *   then, given `ends` (a line's tee and green), the one that follows on from the holes before
+ *   and after it; then the first.
  *
  * `left` names the labels left out, for the build's report.
  */
-function pickHoleLines(lines, tagsOf, courseName, score = () => 0) {
+function pickHoleLines(lines, tagsOf, courseName, score = () => 0, ends, anchor) {
     const groups = new Map();
     for (const line of lines) {
         const ref = holeRef(tagsOf(line));
@@ -82,18 +115,55 @@ function pickHoleLines(lines, tagsOf, courseName, score = () => 0) {
         left = keep.filter((l) => l !== best);
         keep = [best];
     }
-    const byNumber = new Map();
-    let at = 0;
-    for (const line of lines) {
+    // Each number's lines, best score first, in the order they came.
+    const cands = new Map();
+    lines.forEach((line, at) => {
         const ref = holeRef(tagsOf(line));
-        at++;
         if (!ref || !keep.includes(ref.label))
-            continue;
+            return;
         const s = score(line);
-        const had = byNumber.get(ref.n);
-        if (!had || s > had.s)
-            byNumber.set(ref.n, { line, s, at: had?.at ?? at });
+        if (!cands.has(ref.n))
+            cands.set(ref.n, []);
+        cands.get(ref.n).push({ line, s, at });
+    });
+    const chosen = new Map();
+    for (const [n, list] of cands) {
+        const top = Math.max(...list.map((x) => x.s));
+        const best = list.filter((x) => x.s === top);
+        cands.set(n, best);
+        if (best.length === 1 || !ends)
+            chosen.set(n, best[0]);
     }
-    const picked = [...byNumber.entries()].sort((a, b) => a[1].at - b[1].at).map(([n, x]) => ({ line: x.line, n }));
+    // Two lines left for a hole (Augusta's Par 3 course numbered 1-9 inside the big course's
+    // outline): the one a golfer walks to, from the last hole's green to its tee, or from its
+    // green to the next hole's tee. Holes beside one already chosen go first.
+    if (ends) {
+        const last = Math.max(...cands.keys());
+        const prev = (n) => chosen.get(n === 1 ? last : n - 1);
+        const next = (n) => chosen.get(n === last ? 1 : n + 1);
+        const walk = (n, line) => {
+            const [tee, green] = ends(line);
+            const p = prev(n);
+            const q = next(n);
+            return (p ? meters(ends(p.line)[1], tee) : 0) + (q ? meters(green, ends(q.line)[0]) : 0);
+        };
+        for (;;) {
+            const open = [...cands.keys()].filter((n) => !chosen.has(n));
+            if (!open.length)
+                break;
+            const n = open.find((k) => prev(k) || next(k));
+            if (n === undefined) {
+                // Nothing chosen yet: the hole whose line is nearest the anchor (a course's pin), else the first.
+                const k = Math.min(...open);
+                const list = cands.get(k);
+                const near = anchor ? [...list].sort((x, y) => meters(ends(x.line)[0], anchor) - meters(ends(y.line)[0], anchor))[0] : list[0];
+                chosen.set(k, near);
+                continue;
+            }
+            const [best] = [...cands.get(n)].sort((x, y) => walk(n, x.line) - walk(n, y.line) || x.at - y.at);
+            chosen.set(n, best);
+        }
+    }
+    const picked = [...chosen.entries()].sort((a, b) => a[1].at - b[1].at).map(([n, x]) => ({ line: x.line, n }));
     return { picked, left };
 }
