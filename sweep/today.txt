@@ -2,10 +2,8 @@
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
 Bethpage Black | Farmingdale, NY
-Chambers Bay | University Place, WA
 Bandon Dunes | Bandon, OR
-Harding Park | San Francisco, CA
-East Potomac Golf Links | Washington, DC
-Pinehurst No. 8 | Pinehurst, NC
-Peter Hay | Pebble Beach, CA
 Augusta National | Augusta, GA
+Harding Park | San Francisco, CA
+East Potomac Golf Course | DC
+East Potomac Links | DC

@@ -30,10 +30,11 @@ for (const [i, q] of courses.entries()) {
     const got = execFileSync(process.execPath, [path.join(here, 'fetch.mjs'), q, file]).toString();
     const key = got.match(/^KEY (\w+)$/m)?.[1];
     const rank = got.match(/^Search: .*$/m)?.[0] ?? '';
-    report.push(execFileSync(process.execPath, [path.join(here, 'check.mjs'), file, key, q]).toString().trim(), `(typed: ${q}. ${rank})`, '');
+    const pin = got.match(/^PIN (\S+)$/m)?.[1] ?? '';
+    report.push(execFileSync(process.execPath, [path.join(here, 'check.mjs'), file, key, q, pin]).toString().trim(), `(typed: ${q}. ${rank})`, '');
   } catch (e) {
     const said = `${e.stdout ?? ''}`.trim() || `${e.message}`.split('\n')[0];
-    report.push(`### ${q}`, /^(NOT FOUND|NO OUTLINE)/.test(said) ? said.replace(/\nKEY \w+$/, '') : `Couldn't check it: ${said}`, 'RESULT gaps', '');
+    report.push(`### ${q}`, said.startsWith('NOT FOUND') ? said : `Couldn't check it: ${said}`, 'RESULT gaps', '');
   }
   // Nominatim asks for at most one search a second; Overpass is shared.
   await new Promise((r) => setTimeout(r, 3000));

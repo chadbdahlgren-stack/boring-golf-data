@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [, , input, key, label] = process.argv;
+const [, , input, key, label, pinArg] = process.argv;
 if (!input || !key) {
   console.error('usage: node sweep/check.mjs <course.geojsonseq> <course key> ["Course name"]');
   process.exit(1);
@@ -36,7 +36,38 @@ const left = explain[key] ?? [];
 // Hole lines on no course at all, near this one (they may be this course's).
 const loose = explain.none ?? [];
 let gaps = false;
-if (!file) {
+if (key[0] === 'n') {
+  // Only a pin: which course outlines are around it, and what each has.
+  gaps = true;
+  const pin = pinArg.split(',').map(Number);
+  say(`Only a pin on the map (no outline), at ${pin.join(',')}. The app opens it with no hole maps. Outlines around it:`);
+  const raw = fs.readFileSync(input, 'utf8').split('\n').map((l) => l.replace(/^\x1e/, '').trim()).filter(Boolean).map((l) => JSON.parse(l));
+  const R = 6371008.8;
+  const m = (a, b) => R * Math.hypot(((b[0] - a[0]) * Math.PI) / 180, (((b[1] - a[1]) * Math.PI) / 180) * Math.cos((a[0] * Math.PI) / 180));
+  const inRing = (p, ring) => {
+    let ins = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [a, b] = [ring[i], ring[j]];
+      if (a[0] > p[0] !== b[0] > p[0] && p[1] < ((b[1] - a[1]) * (p[0] - a[0])) / (b[0] - a[0]) + a[1]) ins = !ins;
+    }
+    return ins;
+  };
+  const outlines = raw
+    .filter((f) => f.properties.leisure === 'golf_course' && /Polygon/.test(f.geometry.type))
+    .map((f) => {
+      const rings = (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).map((p) => p[0].map(([lo, la]) => [la, lo]));
+      const k = `${f.properties['@type'][0]}${f.properties['@id']}`;
+      const near = Math.min(...rings.flat().map((p) => m(pin, p)));
+      return { k, name: f.properties.name ?? '(no name)', on: rings.some((r) => inRing(pin, r)), near };
+    })
+    .sort((a, b) => b.on - a.on || a.near - b.near);
+  for (const o of outlines.slice(0, 8)) {
+    const f = fs.existsSync(path.join(out, 'c', `${o.k}.json`)) ? JSON.parse(fs.readFileSync(path.join(out, 'c', `${o.k}.json`), 'utf8')) : undefined;
+    const holes = f?.holes?.map((h) => h.n) ?? [];
+    say(`- ${o.k} "${o.name}": ${o.on ? 'the pin is on it' : `${Math.round(o.near)} m away`}; ${f?.unavailable ? 'not available' : `${holes.length} holes`}${(explain[o.k] ?? []).length ? `, ${explain[o.k].length} lines left out` : ''}`);
+  }
+  if (!outlines.length) say('- none');
+} else if (!file) {
   gaps = true;
   say('No course file: OpenStreetMap has no hole lines on this course.');
 } else if (file.unavailable) {

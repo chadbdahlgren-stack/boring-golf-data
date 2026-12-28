@@ -68,7 +68,7 @@ async function findCourse(q) {
 function summary(hit, found) {
   const [s, n, w, e] = hit.boundingbox.map(Number);
   return {
-    key: `${hit.osm_type[0]}${hit.osm_id}`,
+    key: `${hit.osm_type[0]}${hit.osm_id}`, // w, r or n
     node: hit.osm_type === 'node',
     name: hit.name || hit.display_name,
     box: [s, w, n, e],
@@ -90,10 +90,12 @@ if (!course || course.notFound) {
   console.log(`NOT FOUND: searching the app's way for "${query.split('|')[0].trim()}" doesn't find it.${shown}`);
   process.exit(3);
 }
+// A course that's only a pin: fetch the area around it (about a mile each way), to see which
+// outline and holes it is on.
 if (course.node) {
-  console.log(`NO OUTLINE: "${course.name}" is only a pin on the map (OpenStreetMap node ${course.key.slice(1)}), with no course outline, so the app can't tell which holes are its own.`);
-  console.log(`KEY ${course.key}`);
-  process.exit(4);
+  const [la, lo] = [(course.box[0] + course.box[2]) / 2, (course.box[1] + course.box[3]) / 2];
+  course.box = [la - 0.012, lo - 0.015, la + 0.012, lo + 0.015];
+  console.log(`PIN ${la},${lo}`);
 }
 if (course.rank) console.log(`Search: result ${course.rank} of ${course.count} golf courses.`);
 // Around the course, with room for holes that stick out of its outline (Pebble Beach's 8th).
