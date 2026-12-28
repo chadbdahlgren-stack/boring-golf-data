@@ -1,0 +1,97 @@
+# Courses for the daily sweep (sweep/run.mjs takes 5 a day, in turn). One per line: the name
+# as OpenStreetMap might have it, the town and state. Or an OpenStreetMap id (w123 / r123).
+# A spread on purpose: public, municipal, private, resort, 9-hole, par-3, desert, links, and
+# courses that share a club with others. Add any course a golfer says didn't load.
+Bethpage Black Course, Farmingdale, NY
+Torrey Pines South Course, San Diego, CA
+TPC Sawgrass Stadium Course, Ponte Vedra Beach, FL
+Chambers Bay, University Place, WA
+Harding Park, San Francisco, CA
+Kiawah Island Ocean Course, SC
+Whistling Straits, Haven, WI
+Bandon Dunes, Bandon, OR
+Pacific Dunes, Bandon, OR
+Pinehurst No. 2, Pinehurst, NC
+Erin Hills, Erin, WI
+Augusta National Golf Club, Augusta, GA
+Spyglass Hill Golf Course, Pebble Beach, CA
+Cog Hill Dubsdread, Lemont, IL
+Rancho Park Golf Course, Los Angeles, CA
+Dyker Beach Golf Course, Brooklyn, NY
+Van Cortlandt Park Golf Course, Bronx, NY
+Lincoln Park Golf Course, San Francisco, CA
+Presidio Golf Course, San Francisco, CA
+Papago Golf Course, Phoenix, AZ
+TPC Scottsdale Stadium Course, Scottsdale, AZ
+Troon North Monument, Scottsdale, AZ
+Wolf Creek Golf Club, Mesquite, NV
+Shadow Creek, North Las Vegas, NV
+Sand Valley, Nekoosa, WI
+Streamsong Red, Bowling Green, FL
+Bay Hill Club, Orlando, FL
+Innisbrook Copperhead, Palm Harbor, FL
+East Lake Golf Club, Atlanta, GA
+Harbour Town Golf Links, Hilton Head Island, SC
+Caledonia Golf and Fish Club, Pawleys Island, SC
+Tobacco Road Golf Club, Sanford, NC
+Pinehurst No. 8, Pinehurst, NC
+Congressional Country Club, Bethesda, MD
+East Potomac Golf Links, Washington, DC
+Rock Creek Park Golf Course, Washington, DC
+Oakmont Country Club, Oakmont, PA
+Merion Golf Club East Course, Ardmore, PA
+Baltusrol Golf Club, Springfield, NJ
+Winged Foot Golf Club, Mamaroneck, NY
+Shinnecock Hills Golf Club, Southampton, NY
+Montauk Downs, Montauk, NY
+Gillette Ridge Golf Club, Bloomfield, CT
+The Country Club, Brookline, MA
+George Wright Golf Course, Boston, MA
+Franklin Park Golf Course, Boston, MA
+Medinah Country Club, Medinah, IL
+Jackson Park Golf Course, Chicago, IL
+Harborside International, Chicago, IL
+Hazeltine National Golf Club, Chaska, MN
+Theodore Wirth Golf Course, Minneapolis, MN
+Valhalla Golf Club, Louisville, KY
+Muirfield Village Golf Club, Dublin, OH
+Firestone Country Club, Akron, OH
+Big Cedar Lodge Top of the Rock, Ridgedale, MO
+Buffalo Ridge, Hollister, MO
+Southern Hills Country Club, Tulsa, OK
+Colonial Country Club, Fort Worth, TX
+Memorial Park Golf Course, Houston, TX
+Lions Municipal Golf Course, Austin, TX
+TPC San Antonio, San Antonio, TX
+Cherry Hills Country Club, Cherry Hills Village, CO
+City Park Golf Course, Denver, CO
+The Broadmoor East Course, Colorado Springs, CO
+Bonneville Golf Course, Salt Lake City, UT
+Sun Valley Golf Course, Sun Valley, ID
+Spokane Indian Canyon Golf Course, Spokane, WA
+Jefferson Park Golf Course, Seattle, WA
+Eastmoreland Golf Course, Portland, OR
+Olympic Club Lake Course, San Francisco, CA
+Riviera Country Club, Pacific Palisades, CA
+Griffith Park Wilson Golf Course, Los Angeles, CA
+PGA West Stadium Course, La Quinta, CA
+Pasatiempo Golf Club, Santa Cruz, CA
+Pacific Grove Golf Links, Pacific Grove, CA
+Kapalua Plantation Course, Lahaina, HI
+Ala Wai Golf Course, Honolulu, HI
+Anchorage Golf Course, Anchorage, AK
+Sea Island Seaside Course, St. Simons Island, GA
+Ocean Hammock Golf Club, Palm Coast, FL
+Miami Beach Golf Club, Miami Beach, FL
+Crandon Golf, Key Biscayne, FL
+Audubon Park Golf Course, New Orleans, LA
+TPC Louisiana, Avondale, LA
+Old Waverly Golf Club, West Point, MS
+Robert Trent Jones Golf Trail Grand National, Opelika, AL
+Shelby Park Golf Course, Nashville, TN
+Belle Meade Country Club, Nashville, TN
+The Homestead Old Course, Hot Springs, VA
+Greenbrier Old White, White Sulphur Springs, WV
+Kingsmill River Course, Williamsburg, VA
+Pebble Beach Golf Links, Pebble Beach, CA
+Peter Hay Golf Course, Pebble Beach, CA

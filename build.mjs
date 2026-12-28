@@ -124,7 +124,7 @@ function mapGaps(numbers) {
 const require = createRequire(import.meta.url);
 const { checkCourse } = require('./appcheck/courseCheck.js');
 const { parseCourseFile } = require('./appcheck/courseData.js');
-const { pickHoleLines } = require('./appcheck/holeRefs.js');
+const { holeRef, pickHoleLines } = require('./appcheck/holeRefs.js');
 
 // The par the app assumes for a hole with none (as the app's course loading does).
 const DEFAULT_PARS = [4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
@@ -188,6 +188,13 @@ const grid = new Map(); // "x:y" -> course keys
 const holeLines = [];
 const greens = [];
 const tees = [];
+
+// Hole lines the build couldn't use, and why: counted in course-check.json each week, and listed
+// course by course in explain.json when BG_EXPLAIN is set (the course sweep, sweep/check.mjs).
+const dropped = [];
+function drop(h, why, course) {
+  dropped.push({ id: `${h.tags['@type'] === 'relation' ? 'r' : 'w'}${h.tags['@id']}`, ref: h.tags.ref, name: h.tags.name, why, course, at: round(h.path[Math.floor(h.path.length / 2)]) });
+}
 
 const cell = (lat, lon) => `${Math.floor(lat / GRID)}:${Math.floor(lon / GRID)}`;
 
@@ -352,8 +359,15 @@ for await (let line of rl) {
     // Skip a hole drawn as a closed shape (its outline): it has no tee-to-green line, and its
     // start is its end, so the tee would land on the green. Another line for the hole may exist.
     const path = f.geometry.coordinates.map(latLon);
-    if (path.length < 2 || meters(path[0], path[path.length - 1]) < 2) continue;
+    if (path.length < 2 || meters(path[0], path[path.length - 1]) < 2) {
+      drop({ path, tags: p }, 'drawn as an outline, not a line from tee to green');
+      continue;
+    }
     holeLines.push({ path, tags: p });
+  } else if (p.golf === 'hole') {
+    // A hole mapped as an area (osmium makes a closed way a Polygon).
+    const [ring] = outerRings(f.geometry);
+    if (ring) drop({ path: ring, tags: p }, 'drawn as an outline, not a line from tee to green');
   } else if (p.golf === 'green') {
     const [ring] = outerRings(f.geometry);
     if (ring) greens.push({ outline: ring, center: centroid(ring) });
@@ -389,7 +403,13 @@ for (const h of holeLines) {
   if (c) c.holes.push(h);
   else strays.push(h);
 }
-for (const h of strays) courseAlong(h.path)?.holes.push(h);
+for (const h of strays) {
+  const c = courseAlong(h.path);
+  if (c) c.holes.push(h);
+  else drop(h, 'not on any course outline');
+}
+// Outline holes go to the course they're on, for the report.
+for (const d of dropped) d.course ??= courseAt(d.at)?.key;
 for (const g of greens) courseAt(g.center)?.greens.push(g);
 for (const t of tees) {
   const c = courseAt(t);
@@ -409,6 +429,20 @@ for (const c of courses.values()) {
   const endsOnGreen = (h) => (nearestGreen(greensNear(h.path[h.path.length - 1]), h.path[h.path.length - 1]) ? 1 : 0);
   const { picked, left } = pickHoleLines(c.holes, (h) => h.tags, c.name, endsOnGreen);
   for (const label of left) fixes.push(`left out another course's holes (${label ? `marked "${label}"` : 'plain numbers'})`);
+  const used = new Set(picked.map((x) => x.line));
+  for (const h of c.holes) {
+    if (used.has(h)) continue;
+    const ref = holeRef(h.tags);
+    drop(
+      h,
+      !ref
+        ? `no hole number (ref ${h.tags.ref === undefined ? 'missing' : `"${h.tags.ref}"`})`
+        : picked.some((x) => x.n === ref.n && holeRef(x.line.tags)?.label === ref.label)
+          ? `a second line for hole ${ref.n}`
+          : `another course's hole (marked "${ref.label}")`,
+      c.key,
+    );
+  }
   for (const { line: h, n } of picked) {
     // Fix: a hole drawn from the green back to the tee (its line starts at a green and ends
     // away from one) is turned around.
@@ -500,6 +534,10 @@ fs.writeFileSync(
     unavailable: report.unavailable.length,
     fixedCourses: report.fixed,
     unavailableCourses: report.unavailable,
+    // Hole lines left out, by reason (20,000 of 163,000 on 2026-12-26).
+    dropped: Object.fromEntries(
+      Object.entries(Object.groupBy(dropped, (d) => d.why.replace(/\d+|"[^"]*"/g, '…'))).map(([k, v]) => [k, v.length]).sort((a, b) => b[1] - a[1]),
+    ),
   }),
 );
 const csvCell = (s) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
@@ -576,11 +614,13 @@ fs.writeFileSync(
   ].join('\n'),
 );
 
+if (process.env.BG_EXPLAIN) fs.writeFileSync(path.join(outDir, 'explain.json'), JSON.stringify(Object.groupBy(dropped, (d) => d.course ?? 'none')));
 fs.writeFileSync(path.join(outDir, '.nojekyll'), '');
 // Static pages served alongside the data (e.g. plan.html, which opens shared practice plans).
 const staticDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'static');
 if (fs.existsSync(staticDir)) fs.cpSync(staticDir, outDir, { recursive: true });
 console.log(`read ${lines} features: ${courses.size} courses, ${holeLines.length} holes, ${greens.length} greens, ${tees.length} tee boxes, ${hazardCount} bunkers, ponds and fairways`);
+console.log(`hole lines left out: ${dropped.length}`);
 console.log(`course check: ${report.passed} passed, ${report.fixed.length} fixed, ${report.unavailable.length} not available (see course-check.csv)`);
 console.log(`wrote ${written} course files with ${holeCount} holes to ${outDir}`);
 console.log(`${complete} courses fully mapped; ${named.length} named courses without a proper map (${states.length} state outlines)`);

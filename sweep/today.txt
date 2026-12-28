@@ -1,0 +1,8 @@
+# Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
+# day's turn from courses.txt). Wren fills it to test a course on request.
+Torrey Pines South Course, San Diego, CA
+Bethpage Black Course, Farmingdale, NY
+Chambers Bay, University Place, WA
+Rancho Park Golf Course, Los Angeles, CA
+Papago Golf Course, Phoenix, AZ
+Lincoln Park Golf Course, San Francisco, CA

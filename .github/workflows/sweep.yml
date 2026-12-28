@@ -1,0 +1,34 @@
+# Course sweep: tests a few real courses from OpenStreetMap every day, hole by hole, with the
+# same build and app check the weekly build uses, and says why any hole has no map. Wren reads
+# the report (the run's summary and the "sweep" download) and fixes what the build can fix.
+# Which courses: sweep/today.txt when it has any, else the next ones in sweep/courses.txt.
+name: Course sweep
+
+on:
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main, claude/wren]
+    paths: ['sweep/today.txt', 'sweep/*.mjs', '.github/workflows/sweep.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check each course
+        run: node sweep/run.mjs sweep-out | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sweep
+          path: sweep-out
+          retention-days: 30
