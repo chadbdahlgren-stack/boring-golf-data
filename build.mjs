@@ -124,6 +124,7 @@ function mapGaps(numbers) {
 const require = createRequire(import.meta.url);
 const { checkCourse } = require('./appcheck/courseCheck.js');
 const { parseCourseFile } = require('./appcheck/courseData.js');
+const { pickHoleLines } = require('./appcheck/holeRefs.js');
 
 // The par the app assumes for a hole with none (as the app's course loading does).
 const DEFAULT_PARS = [4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
@@ -402,9 +403,13 @@ const report = { passed: 0, fixed: [], unavailable: [] };
 for (const c of courses.values()) {
   const byNumber = new Map();
   const fixes = [];
-  for (const h of c.holes) {
-    const n = parseInt(h.tags.ref ?? '', 10);
-    if (!n || n < 1 || n > 36 || byNumber.has(n)) continue;
+  // One course's lines, one per hole: where the outline holds another course's holes too
+  // ("7 - #5" beside plain "7"), only one course's are kept, as the app does with live maps.
+  // Of two lines for a hole, one that ends on a green wins.
+  const endsOnGreen = (h) => (nearestGreen(greensNear(h.path[h.path.length - 1]), h.path[h.path.length - 1]) ? 1 : 0);
+  const { picked, left } = pickHoleLines(c.holes, (h) => h.tags, c.name, endsOnGreen);
+  for (const label of left) fixes.push(`left out another course's holes (${label ? `marked "${label}"` : 'plain numbers'})`);
+  for (const { line: h, n } of picked) {
     // Fix: a hole drawn from the green back to the tee (its line starts at a green and ends
     // away from one) is turned around.
     // Only when the line starts right on a green and no green at all (this course's or a

@@ -1,9 +1,12 @@
 // Generated from the Boring Golf app (src/lib/hazards.ts) by scripts/export-course-check.mjs. Don't edit.
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.smoothRing = smoothRing;
 exports.ringSamples = ringSamples;
 exports.assignHazards = assignHazards;
 exports.lieAt = lieAt;
+exports.isGreenside = isGreenside;
+exports.hazardLabelText = hazardLabelText;
 exports.hazardsAhead = hazardsAhead;
 // Bunkers, water and fairways from the course map (OpenStreetMap golf=bunker, natural=water,
 // golf=fairway). Each hole gets the ones near its line; they're drawn on the hole, give "reach"
@@ -15,6 +18,8 @@ const NEAR_LINE = 45;
 const IN_PLAY = 40;
 /** Hazards nearer than this (yards) aren't labeled: you can see them. */
 const MIN_REACH = 30;
+/** A bunker within this many yards of the green's edge is greenside; any farther out is a fairway bunker. */
+const GREENSIDE = 15;
 /** Closest two hazard labels can be (yards), so they don't overlap. */
 const LABEL_GAP = 22;
 /** The hole's line, tee to green, or undefined when it isn't mapped. */
@@ -22,6 +27,29 @@ function lineOf(g) {
     const start = g.path?.length ? g.path : g.tee ? [g.tee] : [];
     const pts = [...start, ...(g.green ? [g.green] : [])];
     return pts.length >= 2 ? pts : undefined;
+}
+/**
+ * A ring with its corners rounded off, for drawing only: bunkers are mapped with a few straight
+ * sides, and sand has none. Each pass cuts every corner a quarter of the way along both sides.
+ */
+function smoothRing(ring, passes = 3) {
+    const [first, last] = [ring[0], ring[ring.length - 1]];
+    // Mapped rings end on the point they started from; that would leave one corner sharp.
+    const closed = ring.length > 1 && first.latitude === last.latitude && first.longitude === last.longitude;
+    let pts = closed ? ring.slice(0, -1) : ring;
+    if (pts.length < 3)
+        return ring;
+    const between = (a, b, t) => ({
+        latitude: a.latitude + (b.latitude - a.latitude) * t,
+        longitude: a.longitude + (b.longitude - a.longitude) * t,
+    });
+    for (let n = 0; n < passes; n++) {
+        pts = pts.flatMap((p, i) => {
+            const q = pts[(i + 1) % pts.length];
+            return [between(p, q, 0.25), between(p, q, 0.75)];
+        });
+    }
+    return pts;
 }
 /** Points around a ring's outline no more than `step` yards apart (outlines are simplified). */
 function ringSamples(ring, step = 4) {
@@ -76,10 +104,30 @@ function lieAt(p, g) {
         return undefined;
     return g.fairways.some((r) => (0, geo_1.insideRing)(p, r)) ? 'fairway' : 'rough';
 }
+/** Whether a bunker is beside the green rather than out along the fairway. */
+function isGreenside(ring, g) {
+    if (!g.green)
+        return false;
+    const pts = ringSamples(ring);
+    // A green mapped as just a spot is taken as about 12 yards from its middle to its edge.
+    if (!g.greenOutline || g.greenOutline.length < 3)
+        return pts.some((p) => (0, geo_1.distanceYards)(p, g.green) <= GREENSIDE + 12);
+    const edge = ringSamples(g.greenOutline);
+    return pts.some((p) => edge.some((e) => (0, geo_1.distanceYards)(p, e) <= GREENSIDE));
+}
+/** A hazard's map label: "160 · 187", and spelled out once it's tapped: "160 reach · 187 clear". */
+function hazardLabelText(h, format) {
+    const reach = format(h.reach);
+    if (h.carry === undefined)
+        return { text: reach, detail: `${reach} reach` };
+    const clear = format(h.carry);
+    return { text: `${reach} · ${clear}`, detail: `${reach} reach · ${clear} clear` };
+}
 /**
  * Reach and carry yardages from `from` to the bunkers and water ahead on the hole, nearest
  * first. Only the part of each hazard within 40 yards of the hole's line and ahead of `from`
- * counts, and nothing past the green.
+ * counts, and nothing past the green. Fairway bunkers get no numbers, to keep the map clean:
+ * tapping the map there gives the distance, as anywhere else.
  */
 function hazardsAhead(from, g, max = 5) {
     const line = g && lineOf(g);
@@ -89,6 +137,8 @@ function hazardsAhead(from, g, max = 5) {
     const toGreen = g.green ? (0, geo_1.distanceYards)(from, g.green) : Infinity;
     const out = [];
     for (const h of g.hazards) {
+        if (h.kind === 'bunker' && !isGreenside(h.ring, g))
+            continue;
         const pts = ringSamples(h.ring).filter((p) => {
             const q = (0, geo_1.projectOnPath)(line, p);
             return q.off <= IN_PLAY && q.along > here + 10;

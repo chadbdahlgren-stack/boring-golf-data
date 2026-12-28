@@ -51,6 +51,17 @@ const no7File = JSON.parse(fs.readFileSync(path.join(out, 'c', 'w286194275.json'
 assert.ok(!no7File.unavailable && no7File.holes.length > 0, 'a partly mapped course is published with its mapped holes');
 assert.ok(!no7File.holes.some((h) => h.n === 8 || h.n === 15), 'its missing holes stay missing');
 assert.ok(fs.readFileSync(path.join(out, 'course-check.csv'), 'utf8').startsWith('Result,Course,What,OpenStreetMap'));
+// "Pinehurst" (relation 13969631) holds No. 5's holes ("17 - #5") and another course's plain
+// numbers. It used to get the first line for each number, a mix of the two; now one course's.
+{
+  const file = JSON.parse(fs.readFileSync(path.join(out, 'c', 'r13969631.json'), 'utf8'));
+  assert.deepEqual(file.holes.map((h) => h.n), [1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18], 'the plain-numbered holes only');
+  const fixed = check.fixedCourses.find((c) => c.key === 'r13969631');
+  assert.ok(fixed?.fixes.includes('left out another course\'s holes (marked "5")'), 'the report says No. 5\'s were left out');
+  // Courses whose holes all carry one mark (No. 2's "N - #2") keep every hole.
+  const no2 = JSON.parse(fs.readFileSync(path.join(out, 'c', 'w1358696570.json'), 'utf8'));
+  assert.equal(no2.holes.length, 18);
+}
 // Bunkers, water and fairways: a bunker, a pond and a fairway drawn beside No. 4's 1st hole are
 // filed under No. 4 and reach that hole in the app; a big lake (2 km across) is left out.
 {
