@@ -174,4 +174,15 @@ const pars = (file) => file.holes.map((h) => h.par).join('');
   assert.equal(pars(augusta), '454343454443545344', "the big course's pars");
   assert.ok(augusta.holes.filter((h) => h.n <= 9).every((h) => pathYards(h.path) > 150), 'no 100-yard Par 3 course holes');
 }
+// Mink Meadows is a nine played twice, mapped with one line for each pair of holes ("1; 10",
+// "9; 18"), except 13 and 15, which have back-nine tees of their own. All 18 get a map (only 11
+// did when "1; 10" was read as hole 1 alone), 13 and 15 from their own lines.
+{
+  const mink = built('mink.geojsonseq')('r64376');
+  assert.deepEqual(mink.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1));
+  const at = (n) => mink.holes.find((h) => h.n === n);
+  assert.deepEqual(at(10).path, at(1).path, 'hole 10 plays hole 1');
+  assert.notDeepEqual(at(13).path, at(4).path, "13 has its own tees");
+  assert.notDeepEqual(at(15).path, at(6).path, "15 has its own tees");
+}
 console.log('course-data checks passed');

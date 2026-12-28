@@ -124,7 +124,7 @@ function mapGaps(numbers) {
 const require = createRequire(import.meta.url);
 const { checkCourse } = require('./appcheck/courseCheck.js');
 const { parseCourseFile } = require('./appcheck/courseData.js');
-const { holeRef, nameMatches, pickHoleLines } = require('./appcheck/holeRefs.js');
+const { holeRef, nameMatches, pickHoleLines, tagPart } = require('./appcheck/holeRefs.js');
 
 // The par the app assumes for a hole with none (as the app's course loading does).
 const DEFAULT_PARS = [4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
@@ -459,7 +459,7 @@ function courseHoles(c, { anchor, quiet } = {}) {
       c.key,
     );
   }
-  for (const { line: h, n } of picked) {
+  for (const { line: h, n, of } of picked) {
     // Fix: a hole drawn from the green back to the tee (its line starts at a green and ends
     // away from one) is turned around.
     // Only when the line starts right on a green and no green at all (this course's or a
@@ -491,7 +491,8 @@ function courseHoles(c, { anchor, quiet } = {}) {
         }
       }
     }
-    let par = parseInt(h.tags.par ?? '', 10);
+    // A line that's two holes ("1; 10", a nine played twice) may give both holes' values.
+    let par = parseInt(tagPart(h.tags.par, of, true) ?? '', 10);
     // Fix: no par, or one that can't be right for the hole's length, comes from the length.
     // (A scorecard's par still wins in the app.)
     const yd = pathYards([...line.slice(0, -1), green]);
@@ -500,8 +501,8 @@ function courseHoles(c, { anchor, quiet } = {}) {
       par = parForYards(yd);
       fixes.push(`hole ${n}: ${was} → par ${par} (${Math.round(yd)} yds)`);
     }
-    const hcp = parseInt(h.tags.handicap ?? '', 10);
-    const dist = parseFloat(h.tags.dist ?? '');
+    const hcp = parseInt(tagPart(h.tags.handicap, of, false) ?? '', 10);
+    const dist = parseFloat(tagPart(h.tags.dist, of, true) ?? '');
     byNumber.set(n, {
       n,
       par,

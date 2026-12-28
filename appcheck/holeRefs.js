@@ -10,6 +10,8 @@
 // loading (osm.ts) and by the weekly course-data build (copied there by export-course-check).
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.holeRef = holeRef;
+exports.holeRefs = holeRefs;
+exports.tagPart = tagPart;
 exports.nameMatches = nameMatches;
 exports.pickHoleLines = pickHoleLines;
 // "- #2", "No. 2" and "(2)" all mark course 2; "Hole 7" says nothing about which course.
@@ -43,6 +45,29 @@ function nameLabel(name, n) {
         return '';
     const label = tidy(m[1].replace(/\b(hole|the)\b/gi, ''));
     return label.length >= 3 ? label : '';
+}
+/**
+ * Every hole a line is: one, or two on a nine played twice ("1; 10", "2/11", "3 & 12": one line
+ * for holes 1 and 10, as Mink Meadows is mapped). Otherwise just what holeRef says.
+ */
+function holeRefs(tags) {
+    const m = (tags.ref ?? '').trim().match(/^(\d{1,2})\s*(?:[;,/&+]|and)\s*(\d{1,2})$/i);
+    if (m && +m[2] > +m[1]) {
+        const label = nameLabel(tags.name, +m[1]);
+        return [valid(+m[1], label), valid(+m[2], label)].filter((r) => !!r);
+    }
+    const one = holeRef(tags);
+    return one ? [one] : [];
+}
+/**
+ * A tag's value for the `of`th hole of a line that's two holes ("4; 5" handicaps): its part,
+ * or for a single value, the same for both when `same` (a par, a length), else only the first's.
+ */
+function tagPart(value, of, same) {
+    const parts = (value ?? '').split(/\s*[;,/]\s*/).filter(Boolean);
+    if (parts.length > 1)
+        return parts[of];
+    return of === 0 || same ? parts[0] : undefined;
 }
 function valid(n, label) {
     return n >= 1 && n <= 36 ? { n, label } : undefined;
@@ -94,12 +119,11 @@ function meters(a, b) {
 function pickHoleLines(lines, tagsOf, courseName, score = () => 0, ends, anchor) {
     const groups = new Map();
     for (const line of lines) {
-        const ref = holeRef(tagsOf(line));
-        if (!ref)
-            continue;
-        if (!groups.has(ref.label))
-            groups.set(ref.label, []);
-        groups.get(ref.label).push({ line, ref });
+        for (const ref of holeRefs(tagsOf(line))) {
+            if (!groups.has(ref.label))
+                groups.set(ref.label, []);
+            groups.get(ref.label).push({ line, ref });
+        }
     }
     let keep = [...groups.keys()];
     const numbers = (label) => new Set(groups.get(label).map((x) => x.ref.n));
@@ -118,18 +142,23 @@ function pickHoleLines(lines, tagsOf, courseName, score = () => 0, ends, anchor)
     // Each number's lines, best score first, in the order they came.
     const cands = new Map();
     lines.forEach((line, at) => {
-        const ref = holeRef(tagsOf(line));
-        if (!ref || !keep.includes(ref.label))
-            return;
-        const s = score(line);
-        if (!cands.has(ref.n))
-            cands.set(ref.n, []);
-        cands.get(ref.n).push({ line, s, at });
+        const refs = holeRefs(tagsOf(line));
+        refs.forEach((ref, of) => {
+            if (!keep.includes(ref.label))
+                return;
+            const s = score(line);
+            if (!cands.has(ref.n))
+                cands.set(ref.n, []);
+            cands.get(ref.n).push({ line, s, at, of, shared: refs.length > 1 });
+        });
     });
     const chosen = new Map();
     for (const [n, list] of cands) {
         const top = Math.max(...list.map((x) => x.s));
-        const best = list.filter((x) => x.s === top);
+        let best = list.filter((x) => x.s === top);
+        // A line of its own for the hole (the back nine's tees) beats one shared with the front's.
+        if (best.some((x) => !x.shared))
+            best = best.filter((x) => !x.shared);
         cands.set(n, best);
         if (best.length === 1 || !ends)
             chosen.set(n, best[0]);
@@ -164,6 +193,6 @@ function pickHoleLines(lines, tagsOf, courseName, score = () => 0, ends, anchor)
             chosen.set(n, best);
         }
     }
-    const picked = [...chosen.entries()].sort((a, b) => a[1].at - b[1].at).map(([n, x]) => ({ line: x.line, n }));
+    const picked = [...chosen.entries()].sort((a, b) => a[1].at - b[1].at || a[1].of - b[1].of).map(([n, x]) => ({ line: x.line, n, of: x.of }));
     return { picked, left };
 }
