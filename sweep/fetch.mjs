@@ -44,7 +44,8 @@ async function findCourse(q) {
   const [typed, where = ''] = q.split('|').map((x) => x.trim());
   const search = (text) => getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=us&limit=30&q=${encodeURIComponent(text)}`);
   const golf = (list) => list.filter((r) => r.name && r.type === 'golf_course' && (r.osm_type === 'way' || r.osm_type === 'relation' || r.osm_type === 'node'));
-  const core = typed.replace(/\b(golf|course|club|country)\b/gi, ' ').replace(/\s+/g, ' ').trim() || typed;
+  // As the app's searchCore (src/lib/osm.ts): "and" and "&" go too, as the map spells them either way.
+  const core = typed.replace(/&|\b(golf|course|club|country|and)\b/gi, ' ').replace(/\s+/g, ' ').trim() || typed;
   let results = await search(`golf course ${core}`);
   if (golf(results).length < 3) {
     await sleep(1100);
