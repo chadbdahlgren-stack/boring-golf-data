@@ -14,11 +14,12 @@ exports.holeRefs = holeRefs;
 exports.tagPart = tagPart;
 exports.nameMatches = nameMatches;
 exports.pickHoleLines = pickHoleLines;
-// "- #2", "No. 2" and "(2)" all mark course 2; "Hole 7" says nothing about which course.
+// "- #2", "No. 2" and "(2)" all mark course 2; "Hole 7" says nothing about which course. The
+// "no" only comes off before a number: "North" stays "north" (Firestone's North holes).
 const tidy = (s) => s
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '')
-    .replace(/^(hole|number|no)/, '');
+    .replace(/^(hole|number|no)(?=\d*$)/, '');
 /** The hole number and course label of a hole line, from its ref (or its name when it has none). */
 function holeRef(tags) {
     const ref = (tags.ref ?? '').trim();
