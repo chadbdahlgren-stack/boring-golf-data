@@ -1,13 +1,6 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
-Harding Park | San Francisco, CA
-Kiawah Island Ocean Course | SC
-Whistling Straits | Haven, WI
-Bandon Dunes | Bandon, OR
-Pacific Dunes | Bandon, OR
-Waveland | Des Moines, IA
-Wild Horse | Gothenburg, NE
-Old Works | Anaconda, MT
-Jackson Hole Golf and Tennis | Jackson, WY
-Newport Country Club | Newport, RI
+Jackson Hole Golf & Tennis | Jackson, WY
+Jackson Hole | Jackson, WY
+Teton Pines | Jackson, WY
