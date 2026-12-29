@@ -1,3 +1,15 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
+Theodore Wirth Golf Course | Minneapolis, MN
+Valhalla Golf Club | Louisville, KY
+Muirfield Village Golf Club | Dublin, OH
+Firestone Country Club | Akron, OH
+Big Cedar Lodge Top of the Rock | Ridgedale, MO
+Sugarloaf Golf Club | Carrabassett Valley, ME
+Bayside Resort Golf Club | Selbyville, DE
+Hot Springs Country Club | Hot Springs, AR
+Bully Pulpit Golf Course | Medora, ND
+Mount Washington Golf Course | Bretton Woods, NH
+The Golf Club at Red Rock | Rapid City, SD
+Ekwanok Country Club | Manchester, VT
