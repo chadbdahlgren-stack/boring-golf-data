@@ -1,8 +1,5 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
-East Lake Golf Club | Atlanta, GA
-East Lake | Atlanta, GA
 Innisbrook Copperhead | Palm Harbor, FL
-Innisbrook | Palm Harbor, FL
 Streamsong Blue | Bowling Green, FL
