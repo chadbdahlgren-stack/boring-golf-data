@@ -56,6 +56,17 @@ async function findCourse(q) {
     await sleep(1100);
     results = [...results, ...(await search(squashed))];
   }
+  // As the app's shorterSearches (src/lib/osm.ts): nothing found, so try again with the first
+  // words left off ("Big Cedar Lodge Top of the Rock" is "Top of the Rock" on the map), never a
+  // single word or one starting "of"/"the", at most three tries.
+  const w = core.split(' ').filter(Boolean);
+  const shorter = [];
+  for (let i = 1; i <= w.length - 2 && shorter.length < 3; i++) if (!/^(of|the|at|on|in|by|a)$/i.test(w[i])) shorter.push(w.slice(i).join(' '));
+  for (const text of shorter) {
+    if (golf(results).length) break;
+    await sleep(1100);
+    results = [...results, ...(await search(`golf course ${text}`))];
+  }
   const seen = new Set();
   const found = golf(results).filter((r) => !seen.has(`${r.osm_type}${r.osm_id}`) && seen.add(`${r.osm_type}${r.osm_id}`));
   const places = where.toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
