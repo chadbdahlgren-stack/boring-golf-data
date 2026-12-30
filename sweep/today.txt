@@ -1,3 +1,13 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
+Streamsong Red | Bowling Green, FL
+Bay Hill Club | Orlando, FL
+Innisbrook Copperhead | Palm Harbor, FL
+East Lake Golf Club | Atlanta, GA
+Harbour Town Golf Links | Hilton Head Island, SC
+Wintonbury Hills Golf Course | Bloomfield, CT
+Galloping Hill Golf Course | Kenilworth, NJ
+Coeur d'Alene Resort Golf Course | Coeur d'Alene, ID
+The Cradle | Pinehurst, NC
+Oak Tree National | Edmond, OK
