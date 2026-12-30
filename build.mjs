@@ -523,8 +523,9 @@ function courseHoles(c, { anchor, quiet } = {}) {
 }
 
 for (const c of courses.values()) {
-  const { holes, fixes } = courseHoles(c);
+  const { holes, fixes, lines: kept } = courseHoles(c);
   c.numbers = holes.map((h) => h.n);
+  c.kept = kept;
   if (!holes.length) continue;
   const file = { v: 1, key: c.key, name: c.name, holes, ...(c.tees ? { tees: c.tees.map(round) } : {}), ...(c.hz ? { hz: c.hz } : {}) };
   // The app's check, on the fixed course. One that still fails is published as not available,
@@ -637,6 +638,48 @@ for (const [label, clusters] of looseGroups) {
     if (host) host.numbers = holes.map((h) => h.n);
     search.push({ k: key, n: file.name, at, ...(stateAt(at) ? { s: stateAt(at) } : {}) });
     report.holeOnly.push({ key, name: file.name, holes: holes.length, ...(host ? { outline: host.key } : {}), ...(fixes.length ? { fixes } : {}) });
+    holeOnlyFiles++;
+    holeCount += holes.length;
+  }
+}
+// A second course named on its holes, inside another course's outline (Streamsong: the "Red
+// and Blue Courses" outline holds Red's holes, plain or named "Streamsong Red", and Blue's,
+// named "Streamsong Blue"). The outline keeps the holes it kept; when it left out every line of
+// one name, and that name has 9 or more holes that pass the app's check, they become a course
+// of that name, listed in search.json, with the outline's bunkers, water and tee boxes. Under
+// the line of its lowest hole, like a course that's only its holes.
+const namedFrom = (h) => {
+  const name = holeNamed(h.tags.name);
+  return /[a-z].*[a-z].*[a-z]/i.test(name) && !/^(hole|the)$/i.test(name) ? name : '';
+};
+for (const c of courses.values()) {
+  if (!c.kept?.length) continue;
+  const kept = new Set(c.kept);
+  const keptNames = new Set(c.kept.map(namedFrom).map((n) => n.toLowerCase()));
+  const groups = Object.groupBy(
+    c.holes.filter((h) => !kept.has(h) && namedFrom(h)),
+    (h) => namedFrom(h),
+  );
+  for (const [name, lines] of Object.entries(groups)) {
+    if (keptNames.has(name.toLowerCase())) continue;
+    // Only when no line of this name was kept: the course left them all out.
+    if (c.holes.some((h) => kept.has(h) && namedFrom(h) === name)) continue;
+    const { holes, fixes } = courseHoles({ key: '', name, holes: lines }, { quiet: true });
+    if (holes.length < 9) continue;
+    const first = holes[0].n;
+    const line = lines.find((h) => holeRef(h.tags)?.n === first) ?? lines[0];
+    const key = `${line.tags['@type'] === 'relation' ? 'r' : 'w'}${line.tags['@id']}`;
+    // A name that's only the nine ("Lakes") gets the club's in front, so search shows whose.
+    const words = (x) => new Set((x ?? '').toLowerCase().match(/[a-z0-9]+/g) ?? []);
+    const club = words(c.name);
+    const title = c.name && ![...words(name)].some((w) => club.has(w)) ? `${c.name} ${name}` : name;
+    const file = { v: 1, key, name: title, loose: true, holes, ...(c.tees ? { tees: c.tees.map(round) } : {}), ...(c.hz ? { hz: c.hz } : {}) };
+    if (!appCheck(file).ok) continue;
+    fs.writeFileSync(path.join(outDir, 'c', `${key}.json`), JSON.stringify(file));
+    const mids = lines.map((h) => h.path[Math.floor(h.path.length / 2)]);
+    const at = round([mids.reduce((s, p) => s + p[0], 0) / mids.length, mids.reduce((s, p) => s + p[1], 0) / mids.length]);
+    search.push({ k: key, n: title, at, ...(stateAt(at) ? { s: stateAt(at) } : {}) });
+    report.holeOnly.push({ key, name: title, holes: holes.length, outline: c.key, inside: true, ...(fixes.length ? { fixes } : {}) });
     holeOnlyFiles++;
     holeCount += holes.length;
   }

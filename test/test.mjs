@@ -185,4 +185,28 @@ const pars = (file) => file.holes.map((h) => h.par).join('');
   assert.notDeepEqual(at(13).path, at(4).path, "13 has its own tees");
   assert.notDeepEqual(at(15).path, at(6).path, "15 has its own tees");
 }
+// Streamsong (from the sweep, 2026-12-30): the "Red and Blue Courses" outline holds Red's holes
+// (plain numbers, 14-18 named "Streamsong Red") and Blue's 18, all named "Streamsong Blue".
+// The outline keeps Red's; Blue's become a course of their own, listed in search.json.
+{
+  const ss = built('streamsong.geojsonseq');
+  const red = ss('w1351613365');
+  assert.equal(pars(red), '454443534444535345', "the outline keeps Red's holes, par 72 as on its card");
+  const { courses } = ss('search');
+  assert.deepEqual(courses.map((c) => c.n), ['Streamsong Blue']);
+  const blue = ss(courses[0].k);
+  assert.ok(blue?.loose && blue.name === 'Streamsong Blue');
+  assert.deepEqual(blue.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1));
+  assert.equal(pars(blue), '454434345344454354', "Blue's pars, par 72 as on its card");
+  const redGreens = new Set(red.holes.map((h) => h.green.join()));
+  assert.ok(!blue.holes.some((h) => redGreens.has(h.green.join())), "no Red green in Blue's holes");
+}
+// A nine whose name says nothing of the club ("Lakes", inside "Foxfire Golf Club") is listed
+// under the club's name too. Made from Streamsong: Blue's holes renamed "Lakes".
+{
+  const fixture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bg-fixture-')), 'lakes.geojsonseq');
+  fs.writeFileSync(fixture, fs.readFileSync(path.join(here, 'streamsong.geojsonseq'), 'utf8').replaceAll('"name":"Streamsong Blue"', '"name":"Lakes"'));
+  const { courses } = built(fixture)('search');
+  assert.deepEqual(courses.map((c) => c.n), ['Streamsong Resort - Red and Blue Courses Lakes']);
+}
 console.log('course-data checks passed');
