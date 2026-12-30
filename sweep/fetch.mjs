@@ -107,6 +107,7 @@ if (course?.notFound && town) {
   if (place) {
     const [la, lo] = [Number(place.lat), Number(place.lon)];
     console.log(`NOT ON THE MAP AS A COURSE: looking for its holes around ${town}.`);
+    console.log(`The search shows: ${course.shown?.length ? course.shown.join('; ') : 'no golf courses'}.`);
     course = { key: 'search', name: query.split('|')[0].trim(), box: [la - 0.12, lo - 0.15, la + 0.12, lo + 0.15], shown: course.shown };
   }
 }
