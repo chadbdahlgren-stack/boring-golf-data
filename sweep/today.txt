@@ -1,10 +1,3 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
-Pelham Bay Golf Course | Bronx, NY
-Encanto Golf Course | Phoenix, AZ
-Keller Golf Course | Maplewood, MN
-Tilden Park Golf Course | Berkeley, CA
-Sea Island Seaside Course | St. Simons Island, GA
-Forest Park Golf Course | St. Louis, MO
-Medinah Country Club | Medinah, IL
