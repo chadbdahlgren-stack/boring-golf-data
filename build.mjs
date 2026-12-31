@@ -579,6 +579,7 @@ for (const pin of pins) {
   if (!appCheck(file).ok) continue;
   fs.writeFileSync(path.join(outDir, 'c', `${pin.key}.json`), JSON.stringify(file));
   for (const h of used) claimed.add(h);
+  if (host) host.taken = [...(host.taken ?? []), ...used];
   report.pins.push({ key: pin.key, name: pin.name, from: host ? host.key : 'hole lines on no course', holes: holes.length, ...(fixes.length ? { fixes } : {}) });
   pinFiles++;
   holeCount += holes.length;
@@ -676,10 +677,56 @@ for (const c of courses.values()) {
     const file = { v: 1, key, name: title, loose: true, holes, ...(c.tees ? { tees: c.tees.map(round) } : {}), ...(c.hz ? { hz: c.hz } : {}) };
     if (!appCheck(file).ok) continue;
     fs.writeFileSync(path.join(outDir, 'c', `${key}.json`), JSON.stringify(file));
+    c.taken = [...(c.taken ?? []), ...lines];
     const mids = lines.map((h) => h.path[Math.floor(h.path.length / 2)]);
     const at = round([mids.reduce((s, p) => s + p[0], 0) / mids.length, mids.reduce((s, p) => s + p[1], 0) / mids.length]);
     search.push({ k: key, n: title, at, ...(stateAt(at) ? { s: stateAt(at) } : {}) });
     report.holeOnly.push({ key, name: title, holes: holes.length, outline: c.key, inside: true, ...(fixes.length ? { fixes } : {}) });
+    holeOnlyFiles++;
+    holeCount += holes.length;
+  }
+}
+// More courses in one outline with the same numbers (Medinah's three 18s, all numbered 1-18;
+// Pelham Bay and Split Rock; Probstein's nines in Forest Park). The outline keeps the holes it
+// kept. Of the lines it left out, the ones a golfer walks round as one course (the same choice
+// the outline's own holes were made by) become a course, then the next, while 9 or more holes
+// that pass the app's check are left. Each is named for where it lies in the outline
+// ("Medinah Country Club, north-west 18"), listed in search.json, with the outline's bunkers,
+// water and tee boxes, under the line of its lowest hole.
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const midOf = (h) => h.path[Math.floor(h.path.length / 2)];
+const middle = (pts) => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+for (const c of courses.values()) {
+  if (!c.kept?.length || !c.name) continue;
+  const taken = new Set([...c.kept, ...(c.taken ?? [])]);
+  let rest = c.holes.filter((h) => !taken.has(h) && holeRef(h.tags));
+  if (rest.length < 9) continue;
+  const centre = middle(c.holes.map(midOf));
+  const named = new Set();
+  for (let more = 0; more < 4 && rest.length >= 9; more++) {
+    const { holes, fixes, lines, label } = courseHoles({ key: '', name: c.name, holes: rest }, { quiet: true });
+    if (!lines.length) break;
+    const used = new Set(lines);
+    rest = rest.filter((h) => !used.has(h));
+    if (holes.length < 9) continue;
+    const at = middle(lines.map(midOf));
+    const north = (at[0] - centre[0]) * 111_195;
+    const east = (at[1] - centre[1]) * 111_195 * Math.cos(rad(centre[0]));
+    const dir = COMPASS[Math.round(((Math.atan2(east, north) * 180) / Math.PI + 360) / 45) % 8];
+    const size = holes.length >= 18 ? '18' : holes.length === 9 ? 'nine' : `${holes.length} holes`;
+    // Holes marked with the course's number or name ("12 - #5", "Red 7") give it: "No. 5", "Red".
+    const mark = /^\d{1,2}$/.test(label ?? '') ? `No. ${label}` : /^[a-z]{3,}$/.test(label ?? '') ? label[0].toUpperCase() + label.slice(1) : '';
+    let title = mark ? `${c.name} ${mark}` : `${c.name}, ${dir} ${size}`;
+    for (let k = 2; named.has(title); k++) title = `${c.name}, ${dir} ${size} ${k}`;
+    const first = holes[0].n;
+    const line = lines.find((h) => holeRef(h.tags)?.n === first) ?? lines[0];
+    const key = `${line.tags['@type'] === 'relation' ? 'r' : 'w'}${line.tags['@id']}`;
+    const file = { v: 1, key, name: title, loose: true, holes, ...(c.tees ? { tees: c.tees.map(round) } : {}), ...(c.hz ? { hz: c.hz } : {}) };
+    if (!appCheck(file).ok) continue;
+    named.add(title);
+    fs.writeFileSync(path.join(outDir, 'c', `${key}.json`), JSON.stringify(file));
+    search.push({ k: key, n: title, at: round(at), ...(stateAt(at) ? { s: stateAt(at) } : {}) });
+    report.holeOnly.push({ key, name: title, holes: holes.length, outline: c.key, inside: true, sameNumbers: true, ...(fixes.length ? { fixes } : {}) });
     holeOnlyFiles++;
     holeCount += holes.length;
   }

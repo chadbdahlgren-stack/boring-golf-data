@@ -209,4 +209,56 @@ const pars = (file) => file.holes.map((h) => h.par).join('');
   const { courses } = built(fixture)('search');
   assert.deepEqual(courses.map((c) => c.n), ['Streamsong Resort - Red and Blue Courses Lakes']);
 }
+// Several courses in one outline, numbered the same (from the sweep, 2026-12-31). Each comes
+// through as a course of its own, the holes a golfer walks round together, never a mix.
+const ids = (c) => c.holes.map((h) => h.path[0].join());
+// A course a golfer walks round: no green more than 400 m from the next hole's tee.
+const metres = (a, b) => 111195 * Math.hypot(b[0] - a[0], (b[1] - a[1]) * Math.cos((a[0] * Math.PI) / 180));
+const walked = (c) => c.holes.every((h, i) => i === 0 || metres(c.holes[i - 1].green, h.path[0]) < 400);
+// Pelham Bay and Split Rock: one outline, two 18s numbered 1-18. The outline's holes were 1-15 of
+// one course and 16-18 of the other; now they're one course's, and the other is listed too.
+{
+  const pb = built('pelham.geojsonseq');
+  const main = pb('r7121399');
+  assert.equal(main.holes.length, 18);
+  assert.ok(walked(main), "one course's holes, none of the other's");
+  const { courses } = pb('search');
+  assert.deepEqual(courses.map((c) => [c.k, c.n]), [['w1070106176', 'Pelham Bay & Split Rock Golf Course, south-east 18']]);
+  const other = pb('w1070106176');
+  assert.ok(other.loose && other.holes.length === 18);
+  assert.equal(pars(other), '453453435443544344', 'the other 18, par 71');
+  assert.ok(walked(other));
+  const mainTees = new Set(ids(main));
+  assert.ok(!ids(other).some((t) => mainTees.has(t)), 'no hole in both');
+}
+// Medinah: three 18s numbered 1-18 in one outline. The outline keeps one; the other two are
+// courses of their own, named for where they lie.
+{
+  const md = built('medinah.geojsonseq');
+  const main = md('w143789356');
+  assert.equal(main.holes.length, 18);
+  const { courses } = md('search');
+  assert.deepEqual(courses.map((c) => c.n), ['Medinah Country Club, north-east 18', 'Medinah Country Club, north-west 18']);
+  const all = [main, ...courses.map((c) => md(c.k))];
+  for (const c of all) assert.deepEqual(c.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1), c.name);
+  const tees = all.flatMap(ids);
+  assert.equal(new Set(tees).size, 54, 'all 54 holes, each in one course');
+  for (const c of all) assert.ok(walked(c), `${c.name}: the holes a golfer walks`);
+}
+// Forest Park: Probstein's outline holds three nines, two numbered 1-9 and one "1H"-"9H". The
+// outline keeps one nine; the other two are listed.
+{
+  const fp = built('forestpark.geojsonseq');
+  assert.equal(fp('r18343759').holes.length, 9);
+  const { courses } = fp('search');
+  assert.deepEqual(courses.map((c) => c.n), ['Norman K. Probstein Golf Course, east nine', 'Norman K. Probstein Golf Course, north nine']);
+  for (const c of courses) assert.equal(fp(c.k).holes.length, 9);
+}
+// Bethpage: holes marked with their course ("Red - 7") are listed by that name; Black's went to
+// the Bethpage Black pin and aren't listed twice.
+{
+  const { courses } = built('bethpage.geojsonseq')('search');
+  assert.ok(!courses.some((c) => /black/i.test(c.n)), 'Black only once, as its pin');
+  assert.ok(courses.some((c) => c.n === 'Bethpage State Park Golf Courses Red'));
+}
 console.log('course-data checks passed');

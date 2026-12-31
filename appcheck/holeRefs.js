@@ -112,8 +112,8 @@ function meters(a, b) {
  *   the one with the most holes. Labels that don't share numbers (a course numbered "1 - #4" on
  *   some holes and "5" on others) are one course and all kept.
  * - Two lines for the same hole: the higher `score` wins (say, the one that ends on a green);
- *   then, given `ends` (a line's tee and green), the one that follows on from the holes before
- *   and after it; then the first.
+ *   then, given `ends` (a line's tee and green), the ones that make the shortest walk from each
+ *   green to the next tee over the whole round; then the first.
  *
  * `left` names the labels left out, for the build's report.
  */
@@ -165,12 +165,13 @@ function pickHoleLines(lines, tagsOf, courseName, score = () => 0, ends, anchor)
             chosen.set(n, best[0]);
     }
     // Two lines left for a hole (Augusta's Par 3 course numbered 1-9 inside the big course's
-    // outline): the one a golfer walks to, from the last hole's green to its tee, or from its
-    // green to the next hole's tee. Holes beside one already chosen go first.
+    // outline): first hole by hole, the one a golfer walks to, from the last hole's green to its
+    // tee, or from its green to the next hole's tee. Holes beside one already chosen go first.
+    const byHole = new Map(chosen);
     if (ends) {
         const last = Math.max(...cands.keys());
-        const prev = (n) => chosen.get(n === 1 ? last : n - 1);
-        const next = (n) => chosen.get(n === last ? 1 : n + 1);
+        const prev = (n) => byHole.get(n === 1 ? last : n - 1);
+        const next = (n) => byHole.get(n === last ? 1 : n + 1);
         const walk = (n, line) => {
             const [tee, green] = ends(line);
             const p = prev(n);
@@ -178,7 +179,7 @@ function pickHoleLines(lines, tagsOf, courseName, score = () => 0, ends, anchor)
             return (p ? meters(ends(p.line)[1], tee) : 0) + (q ? meters(green, ends(q.line)[0]) : 0);
         };
         for (;;) {
-            const open = [...cands.keys()].filter((n) => !chosen.has(n));
+            const open = [...cands.keys()].filter((n) => !byHole.has(n));
             if (!open.length)
                 break;
             const n = open.find((k) => prev(k) || next(k));
@@ -187,12 +188,94 @@ function pickHoleLines(lines, tagsOf, courseName, score = () => 0, ends, anchor)
                 const k = Math.min(...open);
                 const list = cands.get(k);
                 const near = anchor ? [...list].sort((x, y) => meters(ends(x.line)[0], anchor) - meters(ends(y.line)[0], anchor))[0] : list[0];
-                chosen.set(k, near);
+                byHole.set(k, near);
                 continue;
             }
             const [best] = [...cands.get(n)].sort((x, y) => walk(n, x.line) - walk(n, y.line) || x.at - y.at);
-            chosen.set(n, best);
+            byHole.set(n, best);
         }
+    }
+    // Then for the whole round at once (Medinah's three courses all numbered 1-18), the fewest long
+    // walks from a green to the next tee. Hole by hole can start on one course and finish on
+    // another (Pelham Bay's 16-18 came from Split Rock). With an anchor (a course's pin), the first
+    // hole's tee is measured from it too.
+    // A walk up to 150 m is a normal one; past that it's a jump, counted in full. The total walk
+    // only breaks ties, so a compact par-3 course doesn't win over a big course's front nine.
+    const walkCost = (d) => Math.max(0, d - 150) + d * 0.01;
+    if (ends && cands.size) {
+        // What a round of these lines costs, as below: its long walks, the walk back from the last
+        // green to the first tee, and from the anchor to the first tee.
+        const roundCost = (pick) => {
+            const ns = [...pick.keys()].sort((a, b) => a - b);
+            let c = anchor ? walkCost(meters(ends(pick.get(ns[0]).line)[0], anchor)) : 0;
+            ns.forEach((n, i) => {
+                if (i > 0 && ns[i - 1] === n - 1)
+                    c += walkCost(meters(ends(pick.get(ns[i - 1]).line)[1], ends(pick.get(n).line)[0]));
+            });
+            if (ns.length > 1 && ns[0] === 1)
+                c += walkCost(meters(ends(pick.get(ns[ns.length - 1]).line)[1], ends(pick.get(ns[0]).line)[0]));
+            return c;
+        };
+        const nums = [...cands.keys()].sort((a, b) => a - b);
+        // One solve per line the round could start on, so the walk from the last green back to that
+        // first tee (rounds end by the clubhouse) counts too: a round that switched courses partway
+        // ends far from where it began.
+        let best;
+        cands.get(nums[0]).forEach((start, s0) => {
+            const rows = [];
+            nums.forEach((n, i) => {
+                if (i === 0) {
+                    rows.push([{ cost: anchor ? walkCost(meters(ends(start.line)[0], anchor)) : 0, from: -1 }]);
+                    return;
+                }
+                const before = i === 1 ? [start] : cands.get(nums[i - 1]);
+                rows.push(cands.get(n).map((x) => {
+                    const [tee] = ends(x.line);
+                    let cost = Infinity;
+                    let from = 0;
+                    before.forEach((p, j) => {
+                        // A number missing between them (no line for hole 6): no walk to count.
+                        const c = rows[i - 1][j].cost + (nums[i - 1] === n - 1 ? walkCost(meters(ends(p.line)[1], tee)) : 0);
+                        if (c < cost - 1e-6) {
+                            cost = c;
+                            from = j;
+                        }
+                    });
+                    return { cost, from };
+                }));
+            });
+            const lastRow = rows[rows.length - 1];
+            const lastLines = nums.length === 1 ? [start] : cands.get(nums[nums.length - 1]);
+            const home = (j) => (nums.length > 1 && nums[0] === 1 ? walkCost(meters(ends(lastLines[j].line)[1], ends(start.line)[0])) : 0);
+            // The cheapest round from this start; of equals, the lines that came first.
+            let at = 0;
+            lastRow.forEach((r, j) => {
+                if (r.cost + home(j) < lastRow[at].cost + home(at) - 1e-6)
+                    at = j;
+            });
+            const cost = lastRow[at].cost + home(at);
+            if (best && cost >= best.cost - 1e-6)
+                return;
+            const pick = [];
+            for (let i = nums.length - 1; i >= 0; i--) {
+                pick[i] = i === 0 ? s0 : at;
+                at = rows[i][at].from;
+            }
+            best = { cost, pick };
+        });
+        const whole = new Map(chosen);
+        nums.forEach((n, i) => {
+            if (!whole.has(n))
+                whole.set(n, cands.get(n)[best.pick[i]]);
+        });
+        // The hole-by-hole choice stands unless the whole-round one saves a real jump, so courses
+        // that already came out right stay as they were.
+        if (roundCost(whole) < roundCost(byHole) - 50)
+            for (const [n, x] of whole)
+                chosen.set(n, x);
+        else
+            for (const [n, x] of byHole)
+                chosen.set(n, x);
     }
     const picked = [...chosen.entries()].sort((a, b) => a[1].at - b[1].at || a[1].of - b[1].of).map(([n, x]) => ({ line: x.line, n, of: x.of }));
     return { picked, left };
