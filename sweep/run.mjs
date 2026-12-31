@@ -29,7 +29,7 @@ for (const [i, q] of courses.entries()) {
   try {
     const got = execFileSync(process.execPath, [path.join(here, 'fetch.mjs'), q, file]).toString();
     const key = got.match(/^KEY (\w+)$/m)?.[1];
-    const rank = got.match(/^Search: .*$/m)?.[0] ?? '';
+    const rank = [got.match(/^Search: .*$/m)?.[0], got.match(/^The search shows: .*$/m)?.[0], got.match(/^PLACES .*$/m)?.[0]].filter(Boolean).join(' ');
     const pin = got.match(/^PIN (\S+)$/m)?.[1] ?? '';
     report.push(execFileSync(process.execPath, [path.join(here, 'check.mjs'), file, key, q, pin]).toString().trim(), `(typed: ${q}. ${rank})`, '');
   } catch (e) {

@@ -80,9 +80,51 @@ async function findCourse(q) {
   const places = where.toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
   // "Phoenix, AZ": a place's name in the address, a state's two letters as the state.
   const at = (r, p) => (p.length === 2 ? STATES[p] === (r.address?.state ?? '').toLowerCase() : r.display_name.toLowerCase().includes(p));
-  const hit = found.find((r) => places.length && places.every((p) => at(r, p))) ?? found.find((r) => places.some((p) => p.length === 2 && at(r, p))) ?? (places.length ? undefined : found[0]);
+  const pick = (list) => list.find((r) => places.length && places.every((p) => at(r, p))) ?? list.find((r) => places.some((p) => p.length === 2 && at(r, p))) ?? (places.length ? undefined : list[0]);
+  let hit = pick(found);
+  // As the app's osmSearch: nothing near, so the course may go by the park or neighbourhood it's
+  // in ("Franklin Park" in Boston is William J. Devine Golf Course on the map). Find the place
+  // of that name around the town (the app looks around the golfer) and the courses inside it.
+  if (!hit && where) {
+    await sleep(1100);
+    const [town] = await getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=us&limit=1&q=${encodeURIComponent(where)}`);
+    if (town) {
+      const [la, lo] = [Number(town.lat), Number(town.lon)];
+      await sleep(1100);
+      const named = await getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=us&limit=10&bounded=1&viewbox=${[lo - 0.75, la + 0.75, lo + 0.75, la - 0.75].join(',')}&q=${encodeURIComponent(core)}`);
+      const inside = [];
+      for (const box of placeBoxes(named, core)) {
+        await sleep(1100);
+        inside.push(...golf(await getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=us&limit=10&bounded=1&viewbox=${box.join(',')}&q=golf%20course`)));
+      }
+      console.log(`PLACES ${named.map((r) => `${r.name} (${r.category}/${r.type})`).join('; ') || 'none'}; courses inside: ${inside.map((r) => r.name).join('; ') || 'none'}`);
+      hit = pick(inside);
+      if (hit) return { ...summary(hit, inside), inPlace: true };
+    }
+  }
   if (!hit) return { notFound: true, shown: found.slice(0, 5).map((r) => r.display_name) };
   return summary(hit, found);
+}
+
+// As the app's placeBoxes (src/lib/osm.ts): the places named as typed (a park, a neighbourhood),
+// no wider than about seven miles, as viewboxes padded a few hundred yards. At most two.
+const PLACE_CLASSES = new Set(['leisure', 'landuse', 'natural', 'boundary', 'place']);
+const PLACE_TYPES_SKIPPED = new Set(['golf_course', 'city', 'town', 'county', 'state', 'administrative', 'country']);
+function placeBoxes(results, core, max = 2) {
+  const want = core.toLowerCase();
+  const out = [];
+  for (const r of results) {
+    if (out.length >= max) break;
+    if (!r.name || !r.boundingbox || r.boundingbox.length < 4) continue;
+    if (!PLACE_CLASSES.has(r.category ?? '') || PLACE_TYPES_SKIPPED.has(r.type ?? '')) continue;
+    if (!r.name.toLowerCase().includes(want)) continue;
+    const [s, n, w, e] = r.boundingbox.map(Number);
+    if (![s, n, w, e].every(Number.isFinite) || n - s > 0.1 || e - w > 0.12 || n <= s || e <= w) continue;
+    const pad = 0.004;
+    const box = [w - pad, n + pad, e + pad, s - pad];
+    if (!out.some((b) => b.join() === box.join())) out.push(box);
+  }
+  return out;
 }
 
 function summary(hit, found) {
@@ -131,7 +173,7 @@ if (course.node) {
   course.box = [la - 0.012, lo - 0.015, la + 0.012, lo + 0.015];
   console.log(`PIN ${la},${lo}`);
 }
-if (course.rank) console.log(`Search: result ${course.rank} of ${course.count} golf courses.`);
+if (course.rank) console.log(`Search: result ${course.rank} of ${course.count} golf courses${course.inPlace ? ' inside the place of that name' : ''}.`);
 // Around the course, with room for holes that stick out of its outline (Pebble Beach's 8th).
 const pad = 0.004;
 const [s, w, n, e] = [course.box[0] - pad, course.box[1] - pad, course.box[2] + pad, course.box[3] + pad];
