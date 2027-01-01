@@ -271,4 +271,13 @@ const walked = (c) => c.holes.every((h, i) => i === 0 || metres(c.holes[i - 1].g
   assert.ok(!courses.some((c) => /black/i.test(c.n)), 'Black only once, as its pin');
   assert.ok(courses.some((c) => c.n === 'Bethpage State Park Golf Courses Red'));
 }
+// Rock Manor: the outline stops short of holes 11 to 14, the 10th has no number and the 14th is
+// drawn as a second "13". The holes outside come in (they join up with the course's own), and
+// the two odd lines take the numbers missing where a golfer walks.
+{
+  const rm = built('rockmanor.geojsonseq')('w108680140');
+  assert.deepEqual(rm.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1));
+  assert.ok(walked(rm), 'in the order a golfer walks');
+  assert.equal(pars(rm), '453534443543444345', 'par 71');
+}
 console.log('course-data checks passed');

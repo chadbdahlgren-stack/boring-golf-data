@@ -221,6 +221,23 @@ function courseAt(p) {
   return best;
 }
 
+/** Metres from a point to the nearest edge of a ring (flat-earth, fine at a course's size). */
+function metersToRing(p, ring) {
+  const k = Math.cos(rad(p[0]));
+  const xy = (q) => [(q[1] - p[1]) * k * 111195, (q[0] - p[0]) * 111195];
+  let best = Infinity;
+  for (let i = 1; i < ring.length; i++) {
+    const [ax, ay] = xy(ring[i - 1]);
+    const [bx, by] = xy(ring[i]);
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return best;
+}
+
 /** `count` points evenly spaced along a line, both ends included. */
 function alongLine(line, count = 11) {
   const legs = line.slice(1).map((p, i) => meters(line[i], p));
@@ -409,13 +426,75 @@ for (const h of holeLines) {
   if (c) c.holes.push(h);
   else strays.push(h);
 }
+const offCourse = [];
 for (const h of strays) {
   const c = courseAlong(h.path);
   if (c) c.holes.push(h);
-  else {
-    drop(h, 'not on any course outline');
-    loose.push(h);
+  else offCourse.push(h);
+}
+// Holes drawn just outside their course's outline (Rock Manor's 11th to 13th: the outline stops
+// short of them). A line on no outline goes to the one course whose outline is within
+// NEAR_OUTLINE_M of it, when that course has holes of its own and none with this number, and the
+// line is plainly numbered or marked with the course's name. So it only ever fills a gap, and a
+// course drawn with no outline at all (Bandon Dunes) keeps its holes for its pin.
+const NEAR_OUTLINE_M = 150;
+// Furthest a golfer walks from a green to the next tee, for a hole taken by where it lies.
+const WALK_GAP_M = 250;
+const filled = new Map(); // course -> numbers filled this way
+const lineEnds = (h) => [h.path[0], h.path[h.path.length - 1]];
+// Near a course: within NEAR_OUTLINE_M of its outline, or a short walk from one of its holes
+// (tee to the green before, green to the next tee), so a run of holes outside it comes in one
+// by one.
+function coursesNear(h) {
+  const pts = alongLine(h.path);
+  const around = new Set();
+  for (const p of lineEnds(h)) {
+    const y = Math.floor(p[0] / GRID);
+    const x = Math.floor(p[1] / GRID);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const k of grid.get(`${y + dy}:${x + dx}`) ?? []) around.add(k);
   }
+  const [tee, green] = lineEnds(h);
+  return [...around]
+    .map((k) => courses.get(k))
+    .filter(
+      (c) =>
+        c.rings.some((r) => pts.some((p) => metersToRing(p, r) <= NEAR_OUTLINE_M)) ||
+        c.holes.some((o) => {
+          const [t, g] = lineEnds(o);
+          return meters(g, tee) <= WALK_GAP_M || meters(green, t) <= WALK_GAP_M;
+        }),
+    );
+}
+let pending = offCourse;
+for (let changed = true; changed; ) {
+  changed = false;
+  const rest = [];
+  for (const h of pending) {
+    const ref = holeRef(h.tags);
+    const near = ref ? coursesNear(h) : [];
+    const c = near.length === 1 ? near[0] : undefined;
+    const fits =
+      c &&
+      (!ref.label || (c.name && nameMatches(c.name, ref.label))) &&
+      (c.outlineHoles ??= new Set(c.holes.map((o) => holeRef(o.tags)?.n))).size >= 6 &&
+      !c.outlineHoles.has(ref.n);
+    if (!fits) {
+      rest.push(h);
+      continue;
+    }
+    // A second line for the same number comes too: the hole picker keeps one, and the other
+    // may be the next hole drawn with the wrong number (Rock Manor's 14th is a second "13").
+    c.holes.push(h);
+    if (!filled.has(c)) filled.set(c, new Set());
+    if (!filled.get(c).has(ref.n)) (c.nearFixes ??= []).push(`hole ${ref.n}: drawn just outside the course outline, taken in`);
+    filled.get(c).add(ref.n);
+    changed = true;
+  }
+  pending = rest;
+}
+for (const h of pending) {
+  drop(h, 'not on any course outline');
+  loose.push(h);
 }
 // Outline holes go to the course they're on, for the report.
 for (const d of dropped) d.course ??= courseAt(d.at)?.key;
@@ -435,7 +514,7 @@ const report = { passed: 0, fixed: [], unavailable: [], pins: [], holeOnly: [] }
  */
 function courseHoles(c, { anchor, quiet } = {}) {
   const byNumber = new Map();
-  const fixes = [];
+  const fixes = quiet ? [] : [...(c.nearFixes ?? [])];
   // One course's lines, one per hole: where the outline holds another course's holes too
   // ("7 - #5" beside plain "7"), only one course's are kept, as the app does with live maps.
   // Of two lines for a hole, one that ends on a green wins.
@@ -446,6 +525,34 @@ function courseHoles(c, { anchor, quiet } = {}) {
   const { picked, left } = pickHoleLines(c.holes, (h) => h.tags, c.name, endsOnGreen, ends, anchor);
   for (const label of left) fixes.push(`left out another course's holes (${label ? `marked "${label}"` : 'plain numbers'})`);
   const used = new Set(picked.map((x) => x.line));
+  // A hole missing between two that are there, and one line left over that is where a golfer
+  // walks from the one before to the one after: that line is the missing hole. Rock Manor's
+  // 10th has no number and its 14th is drawn as a second "13". Only a line with no number, or
+  // a second line for a number already taken (marked as that one is), and only when it's the
+  // one such line.
+  const byN = new Map(picked.map((x) => [x.n, x]));
+  const last = Math.max(0, ...byN.keys()) > 9 ? 18 : 9;
+  const first = (h) => h.path[0];
+  const end = (h) => h.path[h.path.length - 1];
+  for (let n = 2; n < last; n++) {
+    const prev = byN.get(n - 1);
+    const next = byN.get(n + 1);
+    if (byN.has(n) || !prev || !next) continue;
+    const fits = c.holes.filter((h) => {
+      if (used.has(h)) return false;
+      const ref = holeRef(h.tags);
+      if (ref && !(byN.has(ref.n) && holeRef(byN.get(ref.n).line.tags)?.label === ref.label)) return false;
+      return meters(end(prev.line), first(h)) <= WALK_GAP_M && meters(end(h), first(next.line)) <= WALK_GAP_M;
+    });
+    if (fits.length !== 1) continue;
+    const [h] = fits;
+    const ref = holeRef(h.tags);
+    byN.set(n, { line: h, n, of: 0 });
+    picked.push(byN.get(n));
+    used.add(h);
+    fixes.push(`hole ${n}: ${ref ? `a second line for hole ${ref.n}` : 'a line with no number'} between ${n - 1} and ${n + 1}, taken as ${n}`);
+  }
+  picked.sort((a, b) => a.n - b.n);
   for (const h of c.holes) {
     if (used.has(h) || quiet) continue;
     const ref = holeRef(h.tags);
