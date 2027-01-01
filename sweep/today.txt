@@ -1,8 +1,5 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
-Highland Park Golf Course | Birmingham, AL
-Keney Park Golf Course | Hartford, CT
+UNM Championship Golf Course | Albuquerque, NM
 Rock Manor Golf Course | Wilmington, DE
-Wailua Golf Course | Lihue, HI
-Old Baldy Club | Saratoga, WY

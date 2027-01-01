@@ -103,10 +103,43 @@ async function findCourse(q) {
       console.log(`PLACES ${named.map((r) => `${r.name} (${r.category}/${r.type})`).join('; ') || 'none'}; courses inside: ${inside.map((r) => r.name).join('; ') || 'none'}`);
       hit = pick(inside);
       if (hit) return { ...summary(hit, inside), inPlace: true };
+      // As the app's initialsMatch: initials the map spells out ("UNM Championship" is
+      // "University of New Mexico Championship Golf Course"), among the courses around the town.
+      if (initialsIn(core).length) {
+        const dLat = 40000 / 111320;
+        const dLon = dLat / Math.cos((la * Math.PI) / 180);
+        await sleep(1100);
+        const around = golf(await getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=us&limit=50&bounded=1&viewbox=${[lo - dLon, la + dLat, lo + dLon, la - dLat].join(',')}&q=golf%20course`));
+        const byInitials = around.filter((r) => initialsMatch(core, r.name));
+        console.log(`INITIALS ${byInitials.map((r) => r.name).join('; ') || 'none'} (of ${around.length} nearby)`);
+        if (byInitials.length) return { ...summary(byInitials[0], byInitials), byInitials: true };
+      }
     }
   }
   if (!hit) return { notFound: true, shown: found.slice(0, 5).map((r) => r.display_name) };
   return summary(hit, found);
+}
+
+// As the app's initialsIn and initialsMatch (src/lib/osm.ts).
+const INITIALS_SKIP = new Set(['of', 'the', 'and', 'at', 'a', '&']);
+function initialsIn(core) {
+  return core
+    .split(' ')
+    .filter((x) => /^[a-z]{2,5}$/i.test(x) && !/^(of|the|at|on|in|by|a)$/i.test(x) && (x === x.toUpperCase() || !/[aeiouy]/i.test(x)));
+}
+function initialsMatch(core, name) {
+  const inits = initialsIn(core);
+  if (!inits.length) return false;
+  const words = name.toLowerCase().replace(/[^a-z0-9&' ]+/g, ' ').split(' ').filter(Boolean);
+  const rest = core.split(' ').filter((x) => x && !inits.includes(x)).map((x) => x.toLowerCase());
+  if (!rest.every((x) => words.includes(x))) return false;
+  const letters = (ws) => ws.map((x) => x[0]).join('');
+  const all = letters(words);
+  const main = letters(words.filter((x) => !INITIALS_SKIP.has(x)));
+  return inits.every((i) => {
+    const l = i.toLowerCase();
+    return words.includes(l) || main.includes(l) || all.includes(l);
+  });
 }
 
 // As the app's placeBoxes (src/lib/osm.ts): the places named as typed (a park, a neighbourhood),
@@ -176,7 +209,7 @@ if (course.node) {
   course.box = [la - 0.012, lo - 0.015, la + 0.012, lo + 0.015];
   console.log(`PIN ${la},${lo}`);
 }
-if (course.rank) console.log(`Search: result ${course.rank} of ${course.count} golf courses${course.inPlace ? ' inside the place of that name' : ''}.`);
+if (course.rank) console.log(`Search: result ${course.rank} of ${course.count} golf courses${course.inPlace ? ' inside the place of that name' : course.byInitials ? ' nearby, by its initials' : ''}.`);
 // Around the course, with room for holes that stick out of its outline (Pebble Beach's 8th).
 const pad = 0.004;
 const [s, w, n, e] = [course.box[0] - pad, course.box[1] - pad, course.box[2] + pad, course.box[3] + pad];
