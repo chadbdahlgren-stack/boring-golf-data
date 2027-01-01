@@ -223,7 +223,12 @@ const walked = (c) => c.holes.every((h, i) => i === 0 || metres(c.holes[i - 1].g
   assert.equal(main.holes.length, 18);
   assert.ok(walked(main), "one course's holes, none of the other's");
   const { courses } = pb('search');
-  assert.deepEqual(courses.map((c) => [c.k, c.n]), [['w1070106176', 'Pelham Bay & Split Rock Golf Course, south-east 18']]);
+  // Both 18s named for where they lie, the outline's own under its own key.
+  assert.deepEqual(courses.map((c) => [c.k, c.n]), [
+    ['r7121399', 'Pelham Bay & Split Rock Golf Course, north-west 18'],
+    ['w1070106176', 'Pelham Bay & Split Rock Golf Course, south-east 18'],
+  ]);
+  assert.equal(main.name, 'Pelham Bay & Split Rock Golf Course', "the course file keeps the outline's name");
   const other = pb('w1070106176');
   assert.ok(other.loose && other.holes.length === 18);
   assert.equal(pars(other), '453453435443544344', 'the other 18, par 71');
@@ -238,8 +243,9 @@ const walked = (c) => c.holes.every((h, i) => i === 0 || metres(c.holes[i - 1].g
   const main = md('w143789356');
   assert.equal(main.holes.length, 18);
   const { courses } = md('search');
-  assert.deepEqual(courses.map((c) => c.n), ['Medinah Country Club, north-east 18', 'Medinah Country Club, north-west 18']);
-  const all = [main, ...courses.map((c) => md(c.k))];
+  assert.deepEqual(courses.map((c) => c.n), ['Medinah Country Club, north-east 18', 'Medinah Country Club, north-west 18', 'Medinah Country Club, south 18']);
+  assert.equal(courses.find((c) => c.n.endsWith('south 18')).k, 'w143789356', "the outline's own 18");
+  const all = [main, ...courses.filter((c) => c.k !== 'w143789356').map((c) => md(c.k))];
   for (const c of all) assert.deepEqual(c.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1), c.name);
   const tees = all.flatMap(ids);
   assert.equal(new Set(tees).size, 54, 'all 54 holes, each in one course');
@@ -251,7 +257,11 @@ const walked = (c) => c.holes.every((h, i) => i === 0 || metres(c.holes[i - 1].g
   const fp = built('forestpark.geojsonseq');
   assert.equal(fp('r18343759').holes.length, 9);
   const { courses } = fp('search');
-  assert.deepEqual(courses.map((c) => c.n), ['Norman K. Probstein Golf Course, east nine', 'Norman K. Probstein Golf Course, north nine']);
+  assert.deepEqual(courses.map((c) => [c.k, c.n]), [
+    [courses[0].k, 'Norman K. Probstein Golf Course, east nine'],
+    [courses[1].k, 'Norman K. Probstein Golf Course, north nine'],
+    ['r18343759', 'Norman K. Probstein Golf Course, south-west nine'],
+  ]);
   for (const c of courses) assert.equal(fp(c.k).holes.length, 9);
 }
 // Bethpage: holes marked with their course ("Red - 7") are listed by that name; Black's went to

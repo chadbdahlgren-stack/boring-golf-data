@@ -730,6 +730,24 @@ for (const c of courses.values()) {
     holeOnlyFiles++;
     holeCount += holes.length;
   }
+  // The outline's own course, named the same way once its siblings are listed, so search shows
+  // "Medinah Country Club, south 18" beside "north-east 18" rather than a bare "Medinah Country
+  // Club" that could be any of the three. Listed under the outline's own key: the app gives the
+  // map search's result for that key this name. The course file keeps the outline's name.
+  // Not when a pin took the outline's holes (Bethpage Black): the pin is that course, listed.
+  const pinned = new Set(c.taken ?? []);
+  if (named.size && c.kept.length >= 9 && c.numbers?.length >= 9 && !c.kept.some((h) => pinned.has(h))) {
+    const at = middle(c.kept.map(midOf));
+    const north = (at[0] - centre[0]) * 111_195;
+    const east = (at[1] - centre[1]) * 111_195 * Math.cos(rad(centre[0]));
+    const dir = Math.hypot(north, east) < 1 ? '' : COMPASS[Math.round(((Math.atan2(east, north) * 180) / Math.PI + 360) / 45) % 8];
+    const n = c.numbers.length;
+    const size = n >= 18 ? '18' : n === 9 ? 'nine' : `${n} holes`;
+    const label = holeRef(c.kept[0].tags)?.label;
+    const mark = /^\d{1,2}$/.test(label ?? '') ? `No. ${label}` : /^[a-z]{3,}$/.test(label ?? '') ? label[0].toUpperCase() + label.slice(1) : '';
+    const title = mark ? `${c.name} ${mark}` : dir ? `${c.name}, ${dir} ${size}` : '';
+    if (title && !named.has(title)) search.push({ k: c.key, n: title, at: round(at), ...(stateAt(at) ? { s: stateAt(at) } : {}) });
+  }
 }
 search.sort((a, b) => a.n.localeCompare(b.n));
 fs.writeFileSync(path.join(outDir, 'search.json'), JSON.stringify({ v: 1, generated: new Date().toISOString(), courses: search }));
