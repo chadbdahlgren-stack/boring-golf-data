@@ -1,3 +1,8 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
+Sand Hills Golf Club | Mullen, NE
+Rackham Golf Course | Huntington Woods, MI
+Triggs Memorial Golf Course | Providence, RI
+UNM Championship Golf Course | Albuquerque, NM
+The Sandbox | Nekoosa, WI
