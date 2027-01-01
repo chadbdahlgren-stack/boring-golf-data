@@ -59,7 +59,8 @@ async function findCourse(q) {
   // As the app's shorterSearches (src/lib/osm.ts): nothing found, so try again with the first
   // words left off ("Big Cedar Lodge Top of the Rock" is "Top of the Rock" on the map), then the
   // last ("Innisbrook Copperhead" is inside "Innisbrook Golf Resort"); never starting or ending
-  // "of"/"the", a single word only from the front and a long, uncommon one; at most three.
+  // "of"/"the", a single word only from the front (or after a first "The") and a long, uncommon
+  // one; at most three.
   const w = core.split(' ').filter(Boolean);
   const joiner = (x) => /^(of|the|at|on|in|by|a)$/i.test(x);
   const common = /^(resort|national|links|park|lakes?|hills|creek|ridge|valley|river|pines|oaks|dunes|springs|municipal|county|city|island|ocean|meadows|woods)$/i;
@@ -68,6 +69,8 @@ async function findCourse(q) {
     const text = ws.join(' ');
     if (shorter.length < 3 && ws.length && !joiner(ws[0]) && !joiner(ws[ws.length - 1]) && !shorter.includes(text)) shorter.push(text);
   };
+  // A name that starts "The" ("The Sandbox" is "Sandbox at Sand Valley" on the map): without it.
+  if (w.length >= 2 && /^(the|a)$/i.test(w[0]) && (w.length > 2 || (w[1].length >= 5 && !common.test(w[1])))) add(w.slice(1));
   for (let i = 1; i <= w.length - 2; i++) add(w.slice(i));
   for (let n = w.length - 1; n >= 1; n--) if (n > 1 || (w[0].length >= 5 && !common.test(w[0]))) add(w.slice(0, n));
   for (const text of shorter) {
