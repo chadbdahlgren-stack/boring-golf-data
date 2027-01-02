@@ -1,3 +1,8 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
+Moose Run Golf Course | Anchorage, AK
+Sugarloaf Golf Club | Carrabassett Valley, ME
+Veenker Memorial Golf Course | Ames, IA
+Seneca Golf Course | Louisville, KY
+Old Works Golf Course | Anaconda, MT
