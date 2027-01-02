@@ -2,7 +2,7 @@
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
 Moose Run Golf Course | Anchorage, AK
-Sugarloaf Golf Club | Carrabassett Valley, ME
+Bayou Oaks South Course | New Orleans, LA
 Veenker Memorial Golf Course | Ames, IA
 Seneca Golf Course | Louisville, KY
-Old Works Golf Course | Anaconda, MT
+Lake of the Isles Golf Course | North Stonington, CT
