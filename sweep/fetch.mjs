@@ -219,7 +219,19 @@ const overpass = `[out:json][timeout:90];
  way["golf"~"^(hole|green|tee|bunker|fairway|water_hazard|lateral_water_hazard)$"](${bb});
  nwr["natural"="water"](${bb}););
 out geom;`;
-const data = await getJson('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: overpass }) });
+// The same servers as the app (OVERPASS_URLS in its src/lib/osm.ts), in turn: on 2027-01-02 the
+// main one refused every connection from GitHub and the whole sweep came back empty.
+const OVERPASS_URLS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+let data;
+for (const [i, url] of OVERPASS_URLS.entries()) {
+  try {
+    data = await getJson(url, { method: 'POST', body: new URLSearchParams({ data: overpass }) }, 2);
+    break;
+  } catch (e) {
+    if (i === OVERPASS_URLS.length - 1) throw e;
+    console.error(`${new URL(url).host} didn't answer (${e.cause?.code ?? e.message}); trying the next server.`);
+  }
+}
 
 const xy = (g) => [g.lon, g.lat];
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
