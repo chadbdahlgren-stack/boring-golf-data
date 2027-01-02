@@ -823,7 +823,9 @@ for (const c of courses.values()) {
     const size = holes.length >= 18 ? '18' : holes.length === 9 ? 'nine' : `${holes.length} holes`;
     // Holes marked with the course's number or name ("12 - #5", "Red 7") give it: "No. 5", "Red".
     const mark = /^\d{1,2}$/.test(label ?? '') ? `No. ${label}` : /^[a-z]{3,}$/.test(label ?? '') ? label[0].toUpperCase() + label.slice(1) : '';
-    let title = mark ? `${c.name} ${mark}` : `${c.name}, ${dir} ${size}`;
+    // All par 3s (Seneca's short nine beside its 18): what golfers call it, "the par-3 nine".
+    const par3 = holes.every((h) => h.par === 3) && !c.kept.every((h) => h.tags.par === '3');
+    let title = mark ? `${c.name} ${mark}` : par3 ? `${c.name}, par-3 ${size === '18' ? 'course' : size}` : `${c.name}, ${dir} ${size}`;
     for (let k = 2; named.has(title); k++) title = `${c.name}, ${dir} ${size} ${k}`;
     const first = holes[0].n;
     const line = lines.find((h) => holeRef(h.tags)?.n === first) ?? lines[0];

@@ -1,8 +1,6 @@
 # Courses for the next sweep run (when this has any, sweep/run.mjs checks these instead of the
 # day's turn from courses.txt). Wren fills it to test a course on request. Same form as
 # courses.txt: what a golfer types | town, state.
-Moose Run Golf Course | Anchorage, AK
-Bayou Oaks South Course | New Orleans, LA
-Veenker Memorial Golf Course | Ames, IA
+Bayou Oaks at City Park | New Orleans, LA
+City Park Golf | New Orleans, LA
 Seneca Golf Course | Louisville, KY
-Lake of the Isles Golf Course | North Stonington, CT

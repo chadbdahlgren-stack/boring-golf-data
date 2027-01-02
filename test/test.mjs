@@ -280,4 +280,13 @@ const walked = (c) => c.holes.every((h, i) => i === 0 || metres(c.holes[i - 1].g
   assert.ok(walked(rm), 'in the order a golfer walks');
   assert.equal(pars(rm), '453534443543444345', 'par 71');
 }
+// Seneca: a short nine of par 3s, numbered 1-9, inside the 18's outline. Listed as the par-3 nine.
+{
+  const sn = built('seneca.geojsonseq');
+  assert.equal(sn('w59714994').holes.length, 18);
+  const { courses } = sn('search');
+  assert.deepEqual(courses.map((c) => c.n), ['Seneca Golf Course, par-3 nine', 'Seneca Golf Course, west 18']);
+  const short = sn(courses[0].k);
+  assert.equal(pars(short), '333333333');
+}
 console.log('course-data checks passed');
