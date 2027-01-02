@@ -14,11 +14,13 @@ exports.holeStrokesGained = holeStrokesGained;
 // to beat. Replace these tables with values fitted to your own users' rounds
 // once you have enough data.
 const geo_1 = require("./geo");
-// Putting: distance in feet → expected putts.
+// Putting: distance in feet → expected putts for a scratch golfer. Shaped like widely
+// published tour putting averages, then made a little harder (the tour factor below
+// takes it back to tour level), so scratch never putts better than a tour pro.
 const PUTT = [
-    [1, 1.0], [2, 1.01], [3, 1.05], [4, 1.12], [5, 1.2], [6, 1.29], [8, 1.44], [10, 1.55],
-    [12, 1.63], [15, 1.73], [20, 1.84], [25, 1.92], [30, 1.98], [40, 2.08], [50, 2.17],
-    [60, 2.25], [80, 2.38], [100, 2.5],
+    [1, 1.0], [2, 1.01], [3, 1.04], [4, 1.14], [5, 1.24], [6, 1.35], [7, 1.44], [8, 1.52],
+    [9, 1.58], [10, 1.64], [12, 1.73], [15, 1.81], [20, 1.91], [25, 1.97], [30, 2.02],
+    [40, 2.1], [50, 2.19], [60, 2.26], [80, 2.37], [100, 2.46],
 ];
 // Yards → expected strokes.
 const TEE = [
@@ -163,10 +165,10 @@ function holeStrokesGained(hole, pinOrGreen, baseline = 'scratch') {
             after = hole.putts === 0 ? 0 : expectedPutts(hole.firstPuttFeet, baseline);
         }
         const gained = before - after - 1 - s.penalty;
+        // A shot marked on the green that isn't one of the putts you counted was almost always
+        // played from the fringe (GPS puts it a step onto the green), so it's Around green, not Putting.
         if (s.lie === 'tee' && hole.par >= 4)
             add('ott', gained);
-        else if (s.lie === 'green')
-            out.putt = (out.putt ?? 0) + gained;
         else if (yards > WEDGE_YARDS || s.lie === 'tee')
             add('app', gained);
         else if (yards > AROUND_GREEN_YARDS)

@@ -1,0 +1,149 @@
+# Courses for the daily sweep (sweep/run.mjs takes 5 a day, in turn). One per line: what a
+# golfer would type in the app's search, "|", then the town and state it should find (or just
+# the state). Or an OpenStreetMap id (w123 / r123).
+# A spread on purpose: public, municipal, private, resort, 9-hole, par-3, desert, links, and
+# courses that share a club with others. Add any course a golfer says didn't load.
+Bethpage Black | Farmingdale, NY
+Torrey Pines South | San Diego, CA
+TPC Sawgrass Stadium Course | Ponte Vedra Beach, FL
+Chambers Bay | University Place, WA
+Harding Park | San Francisco, CA
+Kiawah Island Ocean Course | SC
+Whistling Straits | Haven, WI
+Bandon Dunes | Bandon, OR
+Pacific Dunes | Bandon, OR
+Pinehurst No. 2 | Pinehurst, NC
+Erin Hills | Erin, WI
+Augusta National Golf Club | Augusta, GA
+Spyglass Hill Golf Course | Pebble Beach, CA
+Cog Hill Dubsdread | Lemont, IL
+Rancho Park Golf Course | Los Angeles, CA
+Dyker Beach Golf Course | Brooklyn, NY
+Van Cortlandt Park Golf Course | Bronx, NY
+Lincoln Park Golf Course | San Francisco, CA
+Presidio Golf Course | San Francisco, CA
+Papago Golf Course | Phoenix, AZ
+TPC Scottsdale Stadium Course | Scottsdale, AZ
+Troon North Monument | Scottsdale, AZ
+Wolf Creek Golf Club | Mesquite, NV
+Shadow Creek | North Las Vegas, NV
+Sand Valley | Nekoosa, WI
+Streamsong Red | Bowling Green, FL
+Bay Hill Club | Orlando, FL
+Innisbrook Copperhead | Palm Harbor, FL
+East Lake Golf Club | Atlanta, GA
+Harbour Town Golf Links | Hilton Head Island, SC
+Caledonia Golf and Fish Club | Pawleys Island, SC
+Tobacco Road Golf Club | Sanford, NC
+Pinehurst No. 8 | Pinehurst, NC
+Congressional Country Club | Bethesda, MD
+East Potomac Golf Links | Washington, DC
+Rock Creek Park Golf Course | Washington, DC
+Oakmont Country Club | Oakmont, PA
+Merion Golf Club East Course | Ardmore, PA
+Baltusrol Golf Club | Springfield, NJ
+Winged Foot Golf Club | Mamaroneck, NY
+Shinnecock Hills Golf Club | Southampton, NY
+Montauk Downs | Montauk, NY
+Gillette Ridge Golf Club | Bloomfield, CT
+The Country Club | Brookline, MA
+George Wright Golf Course | Boston, MA
+Franklin Park Golf Course | Boston, MA
+Medinah Country Club | Medinah, IL
+Jackson Park Golf Course | Chicago, IL
+Harborside International | Chicago, IL
+Hazeltine National Golf Club | Chaska, MN
+Theodore Wirth Golf Course | Minneapolis, MN
+Valhalla Golf Club | Louisville, KY
+Muirfield Village Golf Club | Dublin, OH
+Firestone Country Club | Akron, OH
+Top of the Rock | Ridgedale, MO
+Buffalo Ridge | Hollister, MO
+Southern Hills Country Club | Tulsa, OK
+Colonial Country Club | Fort Worth, TX
+Memorial Park Golf Course | Houston, TX
+Lions Municipal Golf Course | Austin, TX
+TPC San Antonio | San Antonio, TX
+Cherry Hills Country Club | Cherry Hills Village, CO
+City Park Golf Course | Denver, CO
+The Broadmoor East Course | Colorado Springs, CO
+Bonneville Golf Course | Salt Lake City, UT
+Sun Valley Golf Course | Sun Valley, ID
+Spokane Indian Canyon Golf Course | Spokane, WA
+Jefferson Park Golf Course | Seattle, WA
+Eastmoreland Golf Course | Portland, OR
+Olympic Club Lake Course | San Francisco, CA
+Riviera Country Club | Pacific Palisades, CA
+Griffith Park Wilson Golf Course | Los Angeles, CA
+PGA West Stadium Course | La Quinta, CA
+Pasatiempo Golf Club | Santa Cruz, CA
+Pacific Grove Golf Links | Pacific Grove, CA
+Kapalua Plantation Course | Lahaina, HI
+Ala Wai Golf Course | Honolulu, HI
+Anchorage Golf Course | Anchorage, AK
+Sea Island Seaside Course | St. Simons Island, GA
+Ocean Hammock Golf Club | Palm Coast, FL
+Miami Beach Golf Club | Miami Beach, FL
+Crandon Golf | Key Biscayne, FL
+Audubon Park Golf Course | New Orleans, LA
+TPC Louisiana | Avondale, LA
+Old Waverly Golf Club | West Point, MS
+Robert Trent Jones Golf Trail Grand National | Opelika, AL
+Shelby Park Golf Course | Nashville, TN
+Belle Meade Country Club | Nashville, TN
+The Homestead Old Course | Hot Springs, VA
+Greenbrier Old White | White Sulphur Springs, WV
+Kingsmill River Course | Williamsburg, VA
+Pebble Beach Golf Links | Pebble Beach, CA
+The Hay | Pebble Beach, CA
+Forest Akers West | East Lansing, MI
+Coffin Golf Course | Indianapolis, IN
+Paa-Ko Ridge | Sandia Park, NM
+Prairie Dunes | Hutchinson, KS
+Mink Meadows | Vineyard Haven, MA
+Waveland | Des Moines, IA
+Wild Horse | Gothenburg, NE
+Old Works | Anaconda, MT
+Jackson Hole Golf and Tennis | Jackson, WY
+Newport Country Club | Newport, RI
+Sugarloaf Golf Club | Carrabassett Valley, ME
+Bayside Resort Golf Club | Selbyville, DE
+Hot Springs Country Club | Hot Springs, AR
+Bully Pulpit Golf Course | Medora, ND
+Mount Washington Golf Course | Bretton Woods, NH
+The Golf Club at Red Rock | Rapid City, SD
+Ekwanok Country Club | Manchester, VT
+Wintonbury Hills Golf Course | Bloomfield, CT
+Galloping Hill Golf Course | Kenilworth, NJ
+Coeur d'Alene Resort Golf Course | Coeur d'Alene, ID
+The Cradle | Pinehurst, NC
+Oak Tree National | Edmond, OK
+Winter Park Golf Course | Winter Park, FL
+French Lick Pete Dye Course | French Lick, IN
+Lawsonia Links | Green Lake, WI
+Tumble Creek Club | Cle Elum, WA
+Forest Park Golf Course | St. Louis, MO
+Swope Memorial Golf Course | Kansas City, MO
+Golden Gate Park Golf Course | San Francisco, CA
+Druid Hills Golf Club | Atlanta, GA
+Wade Hampton Golf Club | Cashiers, NC
+Brackenridge Park Golf Course | San Antonio, TX
+Pelham Bay Golf Course | Bronx, NY
+Encanto Golf Course | Phoenix, AZ
+Keller Golf Course | Maplewood, MN
+Tilden Park Golf Course | Berkeley, CA
+Sand Hills Golf Club | Mullen, NE
+Rackham Golf Course | Huntington Woods, MI
+Triggs Memorial Golf Course | Providence, RI
+UNM Championship Golf Course | Albuquerque, NM
+The Sandbox | Nekoosa, WI
+Highland Park Golf Course | Birmingham, AL
+Keney Park Golf Course | Hartford, CT
+Rock Manor Golf Course | Wilmington, DE
+Wailua Golf Course | Lihue, HI
+Old Baldy Club | Saratoga, WY
+Moose Run Golf Course | Anchorage, AK
+Bayou Oaks South Course | New Orleans, LA
+Veenker Memorial Golf Course | Ames, IA
+Seneca Golf Course | Louisville, KY
+Lake of the Isles Golf Course | North Stonington, CT

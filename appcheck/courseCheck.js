@@ -4,6 +4,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.COURSE_NOT_AVAILABLE = void 0;
 exports.checkHole = checkHole;
 exports.checkCourse = checkCourse;
+exports.brokenHoles = brokenHoles;
+exports.playableMaps = playableMaps;
 // Checks that a mapped course really works for strokes gained before anyone starts a round on
 // it: every hole is there, each has a tee and a green at a sensible distance, and a simulated
 // round (birdie, par, bogey and double on every hole, the shots placed the way the app places
@@ -125,4 +127,43 @@ function checkCourse(holes) {
     for (const h of mapped)
         problems.push(...checkHole(h));
     return { ok: problems.length === 0, problems };
+}
+/** Hole numbers whose maps fail the check: each failing hole, and both holes of a doubled pair. */
+function brokenHoles(holes) {
+    const broken = new Set();
+    for (const p of checkCourse(holes).problems) {
+        const pair = /^Holes (\d+) and (\d+) are the same hole/.exec(p);
+        if (pair) {
+            broken.add(Number(pair[1]));
+            broken.add(Number(pair[2]));
+            continue;
+        }
+        const one = /^Hole (\d+)\b/.exec(p);
+        if (one)
+            broken.add(Number(one[1]));
+    }
+    return [...broken].sort((a, b) => a - b);
+}
+/**
+ * The course as it can be played: holes whose maps don't work are played as scorecard only (the
+ * course page already says which), so one misdrawn hole no longer blocks the whole course. When
+ * more than half of the mapped holes fail, or the weekly build marked the course not available,
+ * none of its maps can be trusted and the whole course plays as a scorecard. Never a dead end.
+ * `checked` are the holes with the chosen tees' pars (the check depends on par).
+ */
+function playableMaps(course, checked = course.holes) {
+    const mapped = checked.filter((h) => h.geo?.green).map((h) => h.number);
+    const broken = brokenHoles(checked);
+    const all = course.notAvailable || broken.length * 2 > mapped.length;
+    const dropped = all ? mapped : broken;
+    if (!dropped.length && !course.notAvailable)
+        return { course, dropped };
+    const holes = course.holes.map((h) => {
+        if (!all && !dropped.includes(h.number))
+            return h;
+        const { geo: _map, ...scorecard } = h;
+        return scorecard;
+    });
+    const { notAvailable: _flag, ...rest } = course;
+    return { course: { ...rest, holes, mappedHoles: holes.filter((h) => h.geo?.green).length }, dropped };
 }
